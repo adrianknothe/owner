@@ -142,6 +142,8 @@ def mc_paths(df, H, n, mu=0.0, block=5, seed=0, full=True):
     if len(d) < 60:
         return None
     c, hi, lo = (d[k].to_numpy(float) for k in ("Close", "High", "Low"))
+    if not (np.isfinite(c).all() and np.isfinite(hi).all() and np.isfinite(lo).all() and c.min() > 0 and lo.min() > 0):
+        return None   # log z zera lub braku danych dawał NaN w całym wyniku symulacji
     r, hx, lx = np.diff(np.log(c)), np.log(hi[1:] / c[:-1]), np.log(lo[1:] / c[:-1])
     var, v = np.empty(len(r)), max(float(np.var(r[:20])), 1e-8)
     for i, x in enumerate(r):

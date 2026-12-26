@@ -22,6 +22,7 @@ FUND_N, NEWS_N = 120, 150  # ile symboli odświeżamy na skan (rotacyjnie, z arc
 CORE = ("S&P 500", "NASDAQ-100", "DAX", "FTSE 100", "WIG20")  # w pierwszej kolejności: dane finansowe i historia 5-letnia
 CHUNK = 100
 ST_FAIL = [0]
+PL_BENCH = ("WIG20.WA", "ETFBW20TR.WA")   # indeks, a gdy Yahoo go nie podaje – ETF Beta na WIG20TR
 VIX = [None]   # ostatni odczyt VIX (ustawiany w main) – ostrzeżenie o zmienności rynku
 elapsed = lambda: (time.time() - T0) / 60
 
@@ -32,6 +33,50 @@ def n(x, d=2):
         return round(x, d) if math.isfinite(x) else None
     except Exception:
         return None
+
+
+def clean(o, path="", bad=None):
+    """Zamienia NaN/inf na null (strona wymaga poprawnego JSON) i zbiera ścieżki błędnych pól do logu."""
+    if isinstance(o, dict):
+        return {k: clean(v, f"{path}.{k}", bad) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [clean(v, f"{path}[{i}]" if i < 6 else f"{path}[…]", bad) for i, v in enumerate(o)]
+    if hasattr(o, "item") and not isinstance(o, (str, bytes)):
+        o = o.item()
+    if isinstance(o, float) and not math.isfinite(o):
+        if bad is not None:
+            bad.append(path)
+        return None
+    return o
+
+
+def save(name, obj):
+    """Jedyna droga zapisu plików strony: jedna błędna liczba nie może zatrzymać całego skanu (awaria 8–24.12.2026)."""
+    bad = []
+    txt = json.dumps(clean(obj, "", bad), separators=(",", ":"), allow_nan=False)
+    Path("docs").mkdir(exist_ok=True)
+    tmp = Path(f"docs/{name}.tmp")
+    tmp.write_text(txt)
+    tmp.replace(f"docs/{name}")
+    if bad:
+        print(f"[jakość] {name}: {len(bad)} wartości NaN/inf zamieniono na null, np. {bad[:5]}")
+    return len(bad)
+
+
+def ohlc(df):
+    """Tylko pełne świece z dodatnimi cenami: brak O/H/L uzupełniany ceną zamknięcia, zera i ujemne ceny odrzucane."""
+    df = df.dropna(subset=["Close"])
+    df = df[df.Close > 0].copy()
+    for k in ("Open", "High", "Low"):
+        df[k] = df[k].where(df[k] > 0).fillna(df.Close)
+    df["Volume"] = df["Volume"].fillna(0)
+    return df
+
+
+def ret_n(df, k=64):
+    """Zwrot z ostatnich k-1 sesji albo None (nigdy NaN)."""
+    c = df.Close.dropna()
+    return float(c.iloc[-1] / c.iloc[-k] - 1) if len(c) >= k and c.iloc[-k] > 0 else None
 
 
 def dl(chunk, period):
@@ -577,23 +622,27 @@ def main():
     usd = {c: v["r"] / fx["USD"]["r"] for c, v in fx.items() if v.get("r") and fx.get("USD", {}).get("r")}
     usd["GBX"], usd["PLN"] = usd.get("GBP", 1.3) / 100, (1 / fx["USD"]["r"]) if fx.get("USD", {}).get("r") else 0.26
     bm = {}
-    for mk, t in (("DE", "^GDAXI"), ("UK", "^FTSE"), ("PL", "WIG20.WA")):
-        try:
-            d0 = yf.download(t, period="1y", auto_adjust=True, progress=False)
-            d0.columns = d0.columns.get_level_values(0)
-            bm[mk] = float(d0.Close.iloc[-1] / d0.Close.iloc[-64] - 1)
-        except Exception:
-            bm[mk] = None  # brak benchmarku: siła względna nie jest liczona (nie podstawiamy S&P)
+    for mk, ts_ in (("DE", ("^GDAXI",)), ("UK", ("^FTSE",)), ("PL", PL_BENCH)):
+        bm[mk] = None  # brak benchmarku: siła względna nie jest liczona (nie podstawiamy S&P)
+        for t in ts_:
+            try:
+                d0 = yf.download(t, period="1y", auto_adjust=True, progress=False)
+                d0.columns = d0.columns.get_level_values(0)
+                bm[mk] = ret_n(d0)
+            except Exception:
+                pass
+            if bm[mk] is not None:
+                break
     bm["US"] = None
     spy = yf.download("SPY", period="1y", auto_adjust=True, progress=False)
     spy.columns = spy.columns.get_level_values(0)
-    spy3m = float(spy.Close.iloc[-1] / spy.Close.iloc[-64] - 1)
+    spy3m = ret_n(spy)
     bm_us = spy3m
 
     try:
         vx = yf.download("^VIX", period="1mo", auto_adjust=True, progress=False)
         vx.columns = vx.columns.get_level_values(0)
-        VIX[0] = float(vx.Close.iloc[-1])
+        VIX[0] = float(vx.Close.dropna().iloc[-1])
     except Exception:
         VIX[0] = None
     # NAJPIERW (przed długim skanem rynku, żeby budżet czasu go nie ucinał): dane finansowe i newsy dla najważniejszych symboli
@@ -623,7 +672,7 @@ def main():
     def proc(data, chunk):
         for s in chunk:
             try:
-                df = data[s].dropna(subset=["Close"])
+                df = ohlc(data[s])
                 if len(df):
                     got.add(s)
                 m, mk = uni[s], uni[s].get("mkt", "US")
@@ -760,8 +809,7 @@ def main():
         sent = send_telegram(msgs) if msgs else None
         if msgs and not sent:
             st1 = st0  # nie oznaczaj jako wysłane – spróbujemy przy następnym skanie
-        Path("docs").mkdir(exist_ok=True)
-        Path("docs/notified.json").write_text(json.dumps(st1, separators=(",", ":")))
+        save("notified.json", st1)
         nt.update(rules=len(rules), msgs=len(msgs), sent=sent)
     except Exception as e:
         print("notify:", e)
@@ -770,11 +818,10 @@ def main():
     try:
         need = []
         keep = {r["symbol"] for r in rows}
-        Path("docs").mkdir(exist_ok=True)
-        Path("docs/fundamentals.json").write_text(json.dumps({"ts": time.time(), "d": {k: v for k, v in FUND.items() if k in keep}}, separators=(",", ":"), allow_nan=False))
+        save("fundamentals.json", {"ts": time.time(), "d": {k: v for k, v in FUND.items() if k in keep}})
         for s_, it in news.items():
             NEWS[s_] = {"ts": time.time(), "items": it}
-        Path("docs/news.json").write_text(json.dumps({"ts": time.time(), "d": {k: v for k, v in NEWS.items() if k in keep and time.time() - v["ts"] < 7 * 86400}}, separators=(",", ":"), allow_nan=False))
+        save("news.json", {"ts": time.time(), "d": {k: v for k, v in NEWS.items() if k in keep and time.time() - v["ts"] < 7 * 86400}})
         print(f"Dane finansowe: {fstat['ok']} pobranych teraz, {len([k for k in FUND if k in keep])} łącznie; newsy w pamięci: {len(NEWS)}")
     except Exception as e:
         print("fundamentals:", e)
@@ -806,7 +853,7 @@ def main():
         data = dl(big[i:i + 50], "5y")
         for s in big[i:i + 50]:
             try:
-                write_hist(s, data[s].dropna(subset=["Close"]))
+                write_hist(s, ohlc(data[s]))
             except Exception:
                 pass
 
@@ -821,6 +868,11 @@ def main():
         try:
             d = yf.download(s, period="5y", auto_adjust=True, progress=False)
             d.columns = d.columns.get_level_values(0)
+            if s == PL_BENCH[0] and len(d) < 60:   # Yahoo bywa bez notowań indeksu – pokazujemy ETF na WIG20 i mówimy o tym w nazwie
+                s, name = PL_BENCH[1], "WIG20 – ETF Beta (brak indeksu w Yahoo)"
+                d = yf.download(s, period="5y", auto_adjust=True, progress=False)
+                d.columns = d.columns.get_level_values(0)
+            d = ohlc(d) if cat != "bond" else d.dropna(subset=["Close"])
             write_hist(s, d)
             d = indicators(d)
             r, p = d.iloc[-1], d.iloc[-2]
@@ -838,18 +890,19 @@ def main():
         S = PAPER0 if PAPER0.get("v") else paper.new_state(pcfg, time.time())
         need = sorted({p["sym"] for p in S["positions"]} | {o["sym"] for o in S["pending"]} | {L["sym"] for L in S.get("live", [])[-60:]} | {"SPY"})
         S = paper.step(S, rows, fetch_bars(need), pcfg, time.time())
-        txt = json.dumps(S, separators=(",", ":"), allow_nan=False, default=lambda o: o.item() if hasattr(o, "item") else str(o))
-        Path("docs").mkdir(exist_ok=True)
-        Path("docs/paper.json").write_text(txt)
+        save("paper.json", S)
         ps_diag = {"enabled": pcfg["enabled"], "positions": len(S["positions"]), "pending": len(S["pending"]), "closed": len(S["closed"]), "live": len(S.get("live", []))}
     except Exception as e:
         print("paper:", e)
         if PAPER0:   # w razie błędu zachowaj poprzedni stan (Pages podmienia całą stronę)
-            Path("docs/paper.json").write_text(json.dumps(PAPER0, separators=(",", ":")))
+            save("paper.json", PAPER0)
     for r in rows:
         r.pop("bar", None)
-    Path("docs").mkdir(exist_ok=True)
-    Path("docs/signals.json").write_text(json.dumps({"updated": time.time(), "cost_pct": COST * 100, "signals": signals, "stats": sig_stats(signals)}, separators=(",", ":"), allow_nan=False))
+    sstats = sig_stats(signals)
+    save("signals.json", {"updated": time.time(), "cost_pct": COST * 100, "signals": signals, "stats": sstats})
+    print("Skuteczność sygnałów:", json.dumps(clean(sstats), ensure_ascii=False))
+    if ps_diag:
+        print("Symulator:", json.dumps(clean({"equity": S.get("equity"), "stats": S.get("stats"), "live_stats": S.get("live_stats"), **ps_diag}), ensure_ascii=False))
     fng = jget("https://production.dataviz.cnn.io/index/fearandgreed/graphdata").get("fear_and_greed", {})
     top_reddit = [{"s": k, **v} for k, v in sorted(reddit.items(), key=lambda kv: kv[1]["rank"])[:12]]
     now_ = time.time()
@@ -863,8 +916,7 @@ def main():
            "diag": {"universe": len(syms), "attempted": attempted, "processed": len(rows), "skipped": attempted - len(rows), "cut": attempted < len(syms),
                     "news": len(news), "fund": len(FUND), "fund_try": fstat["try"], "fund_ok": fstat["ok"], "news_cached": len(NEWS), "reddit": len(reddit), "stocktwits": ST_FAIL[0] < 3 and bool(st_trend), "fng": bool(fng), "notify": nt, "paper": ps_diag, "fx": len(fx) > 1, "minutes": round(elapsed(), 1), "cov": cov, "news_src": news_src},
            "results": rows}
-    Path("docs").mkdir(exist_ok=True)
-    Path("docs/results.json").write_text(json.dumps(out, separators=(",", ":"), allow_nan=False))
+    save("results.json", out)
     print(f"OK: {len(rows)} spółek (z {len(syms)}), {sum(r['lv'] >= 3 for r in rows)} rekomendacji kupna, {elapsed():.1f} min")
 
 
