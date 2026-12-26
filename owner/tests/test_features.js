@@ -125,4 +125,6 @@ CM=['AAA','BBB'];FD={};drawCmp().then(()=>{console.log('FEATURES OK')}).catch(e=
  // cztery złe sygnały trendu przy zdrowych fundamentach i oczekiwaniach nie dają „zamknij”
  const y={...x,lv:2,news_sent:1,lt:{...x.lt,s:80,up:30}};D.results=[y];const ay=advise({...hh(-30),x:y,m:{revg:10,fcf:5}});assert(ay.th.q>=.5&&ay.cls!='a-sell');
  FD={};const C={H:[{...hh(-45),A:advise(hh(-45))}]};C.H[0].cur='USD';drawPlan(C);assert($('#pfplan').innerHTML.includes('Do zamknięcia')&&$('#pfplan').innerHTML.includes('Zwolniony kapitał'));console.log('FEATURES11 OK')})().catch(e=>{console.error('FAIL11',e);process.exit(1)});
+// skuteczność: progi oceny liczone na zapisanych sygnałach
+{const e=evid({Trend:{n10:900,a10:-1.8,x10:0,ev:900,t1:250,stop:560},Wybicie:{n10:100,a10:-2.5,x10:.1,ev:100,t1:30,stop:60},Odbicie:{n:0,n10:0}});near(e.a,-1.87,1e-9);near(e.t1,28,1e-9);assert(e.n==1000&&e.k=='brak'&&evid({T:{n10:50,a10:3,x10:2,ev:50,t1:30,stop:10}}).k=='malo'&&evid({T:{n10:200,a10:3,x10:2,ev:200,t1:120,stop:60}}).k=='plus'&&evid({})===null);SG={stats:{Trend:{n10:900,a10:-1.8,x10:0,ev:900,t1:250,stop:560}}};assert(evidHtml().includes('nie mają dotąd przewagi')&&evidHtml().includes('−1,8%'));console.log('FEATURES12 OK')}
 `);

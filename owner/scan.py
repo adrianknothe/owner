@@ -451,7 +451,8 @@ def verdict(r, mood):
         flags.extend(r["dq"])
         if r.get("dqs") and lv >= 3:
             lv = 2
-    r.update(lv=lv, vscore=round(tot, 2), conf=conf, compl=round(sum(v[1] for v in c.values()) * 100), flags=flags, comps={k: v[::2] for k, v in c.items()})
+    r.update(lv=lv, vscore=round(tot, 2), conf=conf, compl=round(sum(v[1] for v in c.values()) / 1.15 * 100)   # 1,15 = suma wag wszystkich składników
+             , flags=flags, comps={k: v[::2] for k, v in c.items()})
 
 
 
@@ -992,6 +993,10 @@ def main():
                     "news": len(news), "fund": len(FUND), "fund_try": fstat["try"], "fund_ok": fstat["ok"], "news_cached": len(NEWS), "reddit": len(reddit), "stocktwits": ST_FAIL[0] < 3 and bool(st_trend), "fng": bool(fng), "notify": nt, "paper": ps_diag, "fx": len(fx) > 1, "minutes": round(elapsed(), 1), "cov": cov, "news_src": news_src},
            "results": rows}
     save("results.json", out)
+    for r in rows:   # dane publiczne własnych symboli – szybka kontrola poprawności w logu
+        if r["extra"]:
+            print("[symbol]", json.dumps(clean({**{k: r.get(k) for k in ("symbol", "etf", "price", "change_pct", "month_pct", "lv", "vscore", "conf", "compl", "above50", "above200", "sma50", "sma200", "mom_pct", "rs", "rsi", "atr_pct", "hi52_pct", "news_n", "news_sent", "sector", "dq")}, "mcq": (r.get("mcl") or {}).get("q"),
+                  "lt": {k: (r["lt"] or {}).get(k) for k in ("s", "l", "a", "cov", "up", "p", "why", "fl")} if r.get("lt") else None, "m": {k: ((FUND.get(r["symbol"]) or {}).get("m") or {}).get(k) for k in ("revg", "fcf", "target", "fpe", "sector")}, "x": (FUND.get(r["symbol"]) or {}).get("x")}), ensure_ascii=False))
     print(f"OK: {len(rows)} spółek (z {len(syms)}), {sum(r['lv'] >= 3 for r in rows)} rekomendacji kupna, {elapsed():.1f} min")
 
 
