@@ -135,7 +135,7 @@ def row(sym, df, meta, spy3m, uf=1.0):
             "dvol": n((df.Close * df.Volume).tail(20).mean() / 1e6 * uf, 1), "atr_pct": n(r.ATR / r.Close * 100),
             "rs": n(rel * 100, 1) if rel is not None else None, "hi52_pct": n((r.Close / df.High.tail(252).max() - 1) * 100, 1),
             "above50": bool(r.Close > r.SMA50), "above200": bool(r.Close > r.SMA200) if r.SMA200 == r.SMA200 else None,
-            "mom": n((df.Close.iloc[-22] / df.Close.iloc[0] - 1) * 100, 1) if len(df) >= 200 else None, "sma20": n(r.SMA20), "bar": [df.index[-1].strftime("%Y-%m-%d"), n(r.Open), n(r.High), n(r.Low), n(r.Close), int(r.Volume)], **sig, "plan": pl, "cf": [ok, av, [[a_, b_] for a_, b_ in items]], "mc": mc_scenarios(df, pl, seed), "mcl": mc_long(df, seed=seed) if len(df) >= 200 else None}
+            "mom": n((df.Close.iloc[-22] / df.Close.iloc[0] - 1) * 100, 1) if len(df) >= 200 else None, "sma20": n(r.SMA20), "sma50": n(r.SMA50), "sma200": n(r.SMA200), "bar": [df.index[-1].strftime("%Y-%m-%d"), n(r.Open), n(r.High), n(r.Low), n(r.Close), int(r.Volume)], **sig, "plan": pl, "cf": [ok, av, [[a_, b_] for a_, b_ in items]], "mc": mc_scenarios(df, pl, seed), "mcl": mc_long(df, seed=seed) if len(df) >= 200 else None}
 
 
 # ---------- źródła informacji ----------
@@ -304,6 +304,56 @@ def statements(sym):
 def fin(sym):
     _, m = fund(sym)
     return sym, {"ts": time.time(), "m": m or {}, **statements(sym)}
+
+
+def deep(sym):
+    """Oczekiwania rynku dla pozycji portfela i najlepszych kandydatów: rewizje prognoz EPS, niespodzianki wyników,
+    zmiany rekomendacji z 90 dni, transakcje insiderów, data wyników. Każde pole osobno – brak jednego nie psuje reszty."""
+    t, o = yf.Ticker(sym), {"ts": time.time()}
+
+    def part(f):
+        try:
+            f()
+        except Exception:
+            pass
+
+    def trend():
+        e = t.eps_trend
+        for per in ("+1y", "0y"):
+            if per in e.index:
+                a, b, c = (float(e.loc[per, k]) for k in ("current", "30daysAgo", "90daysAgo"))
+                if math.isfinite(a) and math.isfinite(c) and abs(c) > 0.05:   # przy EPS bliskim zera procent nic nie znaczy
+                    o["r90"], o["r30"], o["rper"] = n((a - c) / abs(c) * 100, 1), n((a - b) / abs(b) * 100, 1) if math.isfinite(b) and b else None, per
+                    return
+
+    def revs():
+        e = t.eps_revisions
+        per = "0y" if "0y" in e.index else e.index[0]
+        o["up30"], o["dn30"] = int(e.loc[per, "upLast30days"]), int(e.loc[per, "downLast30days"])
+
+    def surprises():
+        h = t.earnings_history.dropna(subset=["epsActual", "epsEstimate"]).tail(4)
+        o["sur"] = [[str(i)[:10], n(r.epsActual), n(r.epsEstimate)] for i, r in h.iterrows()]
+
+    def grades():
+        g = t.upgrades_downgrades
+        idx = [d.timestamp() for d in g.index]
+        g = g[[time.time() - x < 90 * 86400 for x in idx]]
+        a = g["Action"].astype(str).str.lower()
+        o["gu"], o["gd"] = int((a == "up").sum()), int((a == "down").sum())
+
+    def insiders():
+        i = t.insider_purchases
+        lab = i.iloc[:, 0].astype(str)
+        v = i[lab.str.startswith("% Net Shares")].iloc[0]["Shares"]
+        o["ins"] = n(float(v) * 100, 2)
+
+    def cal():
+        ed = t.calendar.get("Earnings Date")
+        o["ed"] = str(ed[0] if isinstance(ed, (list, tuple)) else ed)[:10]
+    for f in (trend, revs, surprises, grades, insiders, cal):
+        part(f)
+    return sym, o
 
 
 def prev_json(name):
@@ -616,7 +666,12 @@ def main():
     NEWS0 = prev_json("news.json").get("d", {})
     PAPER0 = prev_json("paper.json")   # stan symulatora – błąd sieci przerywa skan (nie gubimy stanu)
     uni = get_universe()
-    syms = list(uni)
+    try:   # symbole niepłynne z poprzednich skanów – ponownie sprawdzane co ~7 dni, dzięki czemu skan zostaje w budżecie czasu
+        SKIP = prev_json("skip.json")
+    except Exception:
+        SKIP = {}
+    all_syms = list(uni)
+    syms = [s for s in all_syms if uni[s].get("extra") or time.time() - SKIP.get(s, 0) > (6 + zlib.crc32(s.encode()) % 3) * 86400]
     attempted = 0
     fx = fx_rates()
     usd = {c: v["r"] / fx["USD"]["r"] for c, v in fx.items() if v.get("r") and fx.get("USD", {}).get("r")}
@@ -666,6 +721,17 @@ def main():
     except Exception as e:
         print("wstępne dane:", e)
 
+    try:   # oczekiwania (rewizje EPS, niespodzianki, zmiany rekomendacji): własne symbole i najwyżej ocenione spółki, odświeżanie co 20 h
+        top = sorted((s for s in FUND if (FUND[s].get("lts") or 0) >= 65), key=lambda s: -FUND[s]["lts"])[:60]
+        dq = [s for s in dict.fromkeys([s for s in uni if uni[s].get("extra") and not uni[s].get("etf")] + top) if s in uni and time.time() - (FUND.get(s, {}).get("x") or {}).get("ts", 0) > 20 * 3600][:60]
+        with ThreadPoolExecutor(8) as ex:
+            for s, o in ex.map(deep, dq):
+                if len(o) > 1:
+                    FUND.setdefault(s, {})["x"] = o
+        print(f"Oczekiwania analityków: {sum(1 for s in dq if len((FUND.get(s) or {}).get('x') or {}) > 1)}/{len(dq)}; przykład {dq[:1]}: {(FUND.get(dq[0]) or {}).get('x') if dq else None}")
+    except Exception as e:
+        print("oczekiwania:", e)
+
     # etap 1: cały rynek (1 rok dziennych świec), tylko płynne spółki; symbole bez danych są ponawiane (mniejsze paczki)
     rows, got, attempted = [], set(), 0
 
@@ -679,6 +745,10 @@ def main():
                 uf = usd.get(m.get("cur") or "USD", 1.0)
                 dv = (df.Close * df.Volume).tail(20).mean() * uf
                 ok = m.get("extra") or (mk != "US" and dv >= 2e5) or (mk == "US" and df.Close.iloc[-1] >= 1.5 and dv >= (3e6 if m.get("etf") else 1e6))
+                if len(df) and not ok:
+                    SKIP[s] = time.time()
+                elif len(df):
+                    SKIP.pop(s, None)
                 if len(df) >= 70 and ok:
                     r_ = row(s, df.copy(), m, bm_us if mk == "US" else bm.get(mk), uf)
                     q = qual(df)
@@ -835,6 +905,11 @@ def main():
 
     for r in rows:
         r["lt"] = None if r["etf"] else long_term(r, FUND.get(r["symbol"]))
+        if r["lt"] and r["symbol"] in FUND:
+            FUND[r["symbol"]]["lts"] = r["lt"]["s"]
+    keep = {r["symbol"] for r in rows}
+    save("fundamentals.json", {"ts": time.time(), "d": {k: v for k, v in FUND.items() if k in keep}})   # ponownie: z oceną długoterminową
+    save("skip.json", {k: round(v) for k, v in SKIP.items() if k in uni})
 
     # poprzedni wynik -> oznacz nowe rekomendacje kupna
     try:
@@ -912,8 +987,8 @@ def main():
            "miss": len(miss), "retry": n_retry, "extra_missing": [s for s in ex_syms if s not in have][:30], "dq": sum(1 for r in rows if r.get("dqs")),
            "fund_age_h": round(sum(now_ - (FUND.get(r["symbol"]) or {}).get("ts", now_) for r in rows if (FUND.get(r["symbol"]) or {}).get("ts")) / 3600 / max(1, sum(1 for r in rows if (FUND.get(r["symbol"]) or {}).get("ts"))))}
     out = {"updated_at": time.time(), "indices": idx, "market": market, "market_by": market_by, "fng": {"score": n(fng.get("score"), 0), "rating": fng.get("rating")} if fng else None,
-           "market_news": market_news, "news": news, "reddit": top_reddit, "st_trending": st_trend, "scanned": len(syms), "fx": fx,
-           "diag": {"universe": len(syms), "attempted": attempted, "processed": len(rows), "skipped": attempted - len(rows), "cut": attempted < len(syms),
+           "market_news": market_news, "news": news, "reddit": top_reddit, "st_trending": st_trend, "scanned": len(all_syms), "fx": fx,
+           "diag": {"universe": len(all_syms), "skipped_illiquid": len(all_syms) - len(syms), "attempted": attempted, "processed": len(rows), "skipped": attempted - len(rows), "cut": attempted < len(syms),
                     "news": len(news), "fund": len(FUND), "fund_try": fstat["try"], "fund_ok": fstat["ok"], "news_cached": len(NEWS), "reddit": len(reddit), "stocktwits": ST_FAIL[0] < 3 and bool(st_trend), "fng": bool(fng), "notify": nt, "paper": ps_diag, "fx": len(fx) > 1, "minutes": round(elapsed(), 1), "cov": cov, "news_src": news_src},
            "results": rows}
     save("results.json", out)

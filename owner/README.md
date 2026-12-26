@@ -86,3 +86,10 @@ Zakładka „Portfel XTB”: dla akcji ze stratą ≥10% panel „Sprawdzian tez
 - Sygnał „kupuj teraz” z trwającej sesji otwiera wirtualną pozycję od razu (cena z chwili sygnału + poślizg, te same limity ryzyka i sektora); `live_trade` w `paper_config.json` to wyłącza. Dzień wejścia liczony ostrożnie (tylko stop).
 - Zlecenia z poprzedniej sesji działają jak LIMIT kupna (górna granica strefy +0,5%): otwarcie ≤ limit → po cenie otwarcia; otwarcie powyżej limitu → wypełnienie po limicie, jeśli cena cofnie się w ciągu sesji; w przeciwnym razie zlecenie wygasa.
 - Panel „Zlecenia do wykonania w XTB”: dla każdego zlecenia ilość, typ i limit, strefa, wartość, SL, TP1 (½ pozycji), TP2 (reszta), status w symulatorze; „ZMIEŃ SL” po realizacji TP1; „SPRZEDAJ”. Przycisk „Zrobione” (zapamiętywany w przeglądarce) i kopiowanie listy. Tabela „Układ zleceń w XTB” pokazuje, jakie zlecenia stałe powinny stać przy otwartych pozycjach.
+
+## Portfel: plan działania i ryzyko (v7)
+- **Plan działania**: jedna lista decyzji (zamknij / zmniejsz / dokup / bez zmian) z kwotami. Ta sama spółka dostaje tę samą decyzję niezależnie od ceny zakupu.
+- **Sprawdzian tezy 0–100**: cztery bloki o stałych wagach – trend 35, fundamenty 30, oczekiwania 25 (rewizje prognoz EPS z 90 dni, niespodzianki wyników, zmiany rekomendacji, cena docelowa), newsy i sygnał 10. Poniżej 5 warunków lub 60% pokrycia ocena jest wstrzymana.
+- **Co zmieni ocenę**: poziomy SMA50/SMA200 i data wyników.
+- **Ryzyko portfela** (liczone w przeglądarce z `h/*.json`): zmienność, beta, zły dzień/miesiąc, udział w ryzyku, korelacje, scenariusze.
+- **Skan**: `save()` jest jedyną drogą zapisu plików i zamienia NaN na null (log `[jakość]`); symbole niepłynne są sprawdzane co ~7 dni (`skip.json`).
