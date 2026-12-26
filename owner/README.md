@@ -26,7 +26,7 @@ Nie jest to porada inwestycyjna.
 wdrożenia; błąd sieci przy ich pobraniu przerywa skan, żeby nie nadpisać danych.
 
 ## Struktura frontendu
-`docs/index.html` (szkielet), `docs/style.css`, `docs/js/00-core.js … 09-start.js` – klasyczne skrypty ładowane po kolei (wspólny zakres globalny).
+`docs/index.html` (szkielet), `docs/style.css`, `docs/js/00-core.js … 16-grafika.js` – klasyczne skrypty ładowane po kolei (wspólny zakres globalny).
 Testy: `python tests/test_core.py`, `python tests/test_calendar.py`, `node tests/test_portfolio.js`, `node tests/test_features.js` (wymagają `npm i xlsx`).
 
 ## Harmonogram
@@ -93,3 +93,9 @@ Zakładka „Portfel XTB”: dla akcji ze stratą ≥10% panel „Sprawdzian tez
 - **Co zmieni ocenę**: poziomy SMA50/SMA200 i data wyników.
 - **Ryzyko portfela** (liczone w przeglądarce z `h/*.json`): zmienność, beta, zły dzień/miesiąc, udział w ryzyku, korelacje, scenariusze.
 - **Skan**: `save()` jest jedyną drogą zapisu plików i zamienia NaN na null (log `[jakość]`); symbole niepłynne są sprawdzane co ~7 dni (`skip.json`).
+
+## Wygląd (v8)
+- Jeden arkusz `docs/style.css` (zmienne kolorów na górze, jasny i ciemny motyw), krój Geist z `docs/fonts` (licencja OFL).
+- „Dziś” zaczyna się od portfela i decyzji. Portfel ma zakładki: Decyzje, Pozycje, Ryzyko, Struktura, Plany ETF. Szczegóły pozycji otwierają się w panelu bocznym.
+- `16-grafika.js`: mapa rynku, mapa portfela, wskaźnik nastroju, drabinka stop / wejście / cele, linia dzisiejszego składu (symulacja, nie historia konta).
+- Po zmianie plików w `docs/js` lub `docs/style.css` podnieś numer `?v=` w `docs/index.html`, żeby przeglądarki nie mieszały starych i nowych plików.
