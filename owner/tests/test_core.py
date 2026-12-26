@@ -82,6 +82,19 @@ def test_nan_never_blocks_publication():
     assert np.isfinite(scan.ret_n(d)) and scan.ret_n(d.head(10)) is None
 
 
+def test_fx_falls_back_to_nbp():
+    import pandas as pd
+    i = pd.bdate_range("2026-12-21", periods=3)
+    d = pd.concat({"EURPLN=X": pd.DataFrame({"Close": [4.2, 4.21, 4.22]}, index=i), "USDPLN=X": pd.DataFrame({"Close": [float("nan")] * 3}, index=i)}, axis=1)
+    a, b = scan.dl, scan.nbp_rates
+    scan.dl, scan.nbp_rates = (lambda *x: d), (lambda: {"USD": (3.6123, "2026-12-24")})
+    try:
+        f = scan.fx_rates()
+    finally:
+        scan.dl, scan.nbp_rates = a, b
+    assert f["EUR"]["r"] == 4.22 and f["USD"] == {"r": 3.6123, "d": "2026-12-24", "src": "NBP (kurs średni, tabela A)"} and "GBP" not in f
+
+
 if __name__ == "__main__":
     for k, v in list(globals().items()):
         if k.startswith("test_"):
@@ -213,3 +226,4 @@ if __name__ == "__main__":
     test_data_quality_gate_and_cache_fallback(); print("ok dq")
     test_momentum_sector_and_risk_flags(); print("ok mom")
     test_nan_never_blocks_publication(); print("ok nan")
+    test_fx_falls_back_to_nbp(); print("ok fx")
