@@ -460,6 +460,16 @@ COST = 0.001  # założenie: 0,1% na stronę (prowizja + poślizg)
 SETUPS = ("Wybicie", "Trend", "Odbicie")
 
 
+def nbp_rates():
+    """Oficjalne średnie kursy NBP (tabela A) – zapas, gdy Yahoo nie poda kursu. Bez kursu USD/PLN portfel nie da się wycenić."""
+    try:
+        t = requests.get("https://api.nbp.pl/api/exchangerates/tables/A/?format=json", headers=UA, timeout=20).json()[0]
+        return {x["code"]: (float(x["mid"]), t["effectiveDate"]) for x in t["rates"]}
+    except Exception as e:
+        print("nbp:", e)
+        return {}
+
+
 def fx_rates():
     out = {"PLN": {"r": 1.0, "d": None, "src": "—"}}
     pairs = {c: f"{c}PLN=X" for c in ("USD", "EUR", "GBP", "CHF", "CZK", "SEK", "NOK", "DKK")}
@@ -470,6 +480,14 @@ def fx_rates():
             out[c] = {"r": n(sr.iloc[-1], 4), "d": sr.index[-1].strftime("%Y-%m-%d"), "src": f"Yahoo Finance ({t}, zamknięcie dzienne)"}
         except Exception:
             pass
+    miss = [c for c in pairs if not (out.get(c) or {}).get("r")]
+    if miss:
+        nb = nbp_rates()
+        for c in miss:
+            if c in nb:
+                out[c] = {"r": round(nb[c][0], 4), "d": nb[c][1], "src": "NBP (kurs średni, tabela A)"}
+        print(f"Kursy: brak w Yahoo {miss}, z NBP uzupełniono {[c for c in miss if c in out]}")
+    print("Kursy do PLN:", {c: (v["r"], v["d"]) for c, v in out.items() if c in ("USD", "EUR", "GBP")})
     return out
 
 
