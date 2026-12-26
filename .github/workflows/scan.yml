@@ -1,7 +1,7 @@
 name: Skan rynku
 on:
   schedule:
-    - cron: "*/10 4-21 * * 1-5"
+    - cron: "7,37 7-21 * * 1-5"   # co 30 min, poza pełną godziną (GitHub najczęściej gubi uruchomienia o :00)
   workflow_dispatch:
 permissions: { contents: read, pages: write, id-token: write }
 concurrency: { group: pages, cancel-in-progress: false }
@@ -14,8 +14,8 @@ jobs:
       run:
         working-directory: owner
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with: { python-version: "3.12", cache: pip, cache-dependency-path: owner/requirements.txt }
       - run: pip install -r requirements.txt
       - id: cal
@@ -28,7 +28,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           NOTIFY_RULES: ${{ secrets.NOTIFY_RULES }}
       - if: steps.cal.outputs.run == 'true'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v4
         with: { path: owner/docs }
       - if: steps.cal.outputs.run == 'true'
         id: deploy

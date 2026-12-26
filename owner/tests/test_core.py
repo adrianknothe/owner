@@ -58,6 +58,30 @@ def test_momentum_sector_and_risk_flags():
     assert hi["vscore"] > lo["vscore"]
 
 
+def test_nan_never_blocks_publication():
+    import json, os, tempfile
+    import numpy as np, pandas as pd
+    from app.analysis import mc_long
+    bad = []
+    o = scan.clean({"a": float("nan"), "b": [1.0, float("inf"), {"c": np.float64("nan")}], "d": np.int64(3), "e": "x", "f": None, "g": True}, "", bad)
+    assert o == {"a": None, "b": [1.0, None, {"c": None}], "d": 3, "e": "x", "f": None, "g": True} and len(bad) == 3
+    cwd = os.getcwd()
+    with tempfile.TemporaryDirectory() as td:
+        os.chdir(td)
+        try:
+            assert scan.save("x.json", {"v": float("nan")}) == 1 and json.load(open("docs/x.json")) == {"v": None}
+        finally:
+            os.chdir(cwd)
+    i = pd.bdate_range("2026-01-01", periods=100)
+    c = np.linspace(10, 12, 100); c[50] = 0
+    d = pd.DataFrame({"Open": c, "High": c * 1.01, "Low": c * .99, "Close": c, "Volume": 1000.0}, index=i)
+    assert mc_long(d) is None                                   # zero w cenie: brak symulacji zamiast NaN
+    d.iloc[-1, d.columns.get_loc("High")] = np.nan
+    f = scan.ohlc(d); assert len(f) == 99 and f.isna().sum().sum() == 0 and np.isfinite(mc_long(f)["q"]).all()
+    d.iloc[-1, d.columns.get_loc("Close")] = np.nan
+    assert np.isfinite(scan.ret_n(d)) and scan.ret_n(d.head(10)) is None
+
+
 if __name__ == "__main__":
     for k, v in list(globals().items()):
         if k.startswith("test_"):
@@ -188,3 +212,4 @@ if __name__ == "__main__":
     test_confirmations_and_mc(); print("ok mc")
     test_data_quality_gate_and_cache_fallback(); print("ok dq")
     test_momentum_sector_and_risk_flags(); print("ok mom")
+    test_nan_never_blocks_publication(); print("ok nan")
