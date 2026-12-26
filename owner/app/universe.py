@@ -35,12 +35,16 @@ _cache = {"t": 0, "data": {}}
 
 def _wiki(url, col):
     html = requests.get(url, headers=UA, timeout=30).text
+    seen = []
     for t in pd.read_html(io.StringIO(html)):
-        if col in t.columns:
+        t.columns = [str(c[-1] if isinstance(c, tuple) else c).strip() for c in t.columns]
+        seen.append(list(t.columns)[:4])
+        col = next((c for c in t.columns if c.lower() in (col.lower(), "ticker", "symbol", "ticker symbol")), col)   # Wikipedia zmienia nagłówki
+        if col in t.columns and len(t) >= 80:
             sec = t["GICS Sector"] if "GICS Sector" in t.columns else [""] * len(t)
-            name = t["Security"] if "Security" in t.columns else t["Company"] if "Company" in t.columns else [""] * len(t)
+            name = t["Security"] if "Security" in t.columns else t["Company"] if "Company" in t.columns else t["Company Name"] if "Company Name" in t.columns else [""] * len(t)
             return list(zip(t[col].astype(str), sec, name))
-    raise ValueError("brak tabeli")
+    raise ValueError(f"brak tabeli; nagłówki: {seen[:8]}")
 
 
 SYM_COLS = ("ticker", "symbol", "epic", "ticker symbol", "kod", "skrót", "symbol giełdowy", "tidm")
@@ -111,7 +115,9 @@ def get_universe() -> dict:
     if _cache["data"] and time.time() - _cache["t"] < 86400:
         return _cache["data"]
     out = {}
-    for label, url, col in WIKI:
+    for label, url, col in WIKI + [("NASDAQ-100", "https://stockanalysis.com/list/nasdaq-100-stocks/", "Symbol")]:
+        if label == "NASDAQ-100" and any(m["n100"] for m in out.values()):
+            continue   # druga pozycja NASDAQ-100 to źródło zapasowe
         try:
             for s, sec, name in _wiki(url, col):
                 s = s.strip().upper().replace(".", "-")

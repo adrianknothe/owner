@@ -25,9 +25,9 @@ def test_verdict_conflict_and_completeness():
     r = scan.row("X", mk(2, 40), {"index": "S&P 500"}, 0.05)
     r.update(news_n=4, news_sent=3.0, st={"bull": 18, "bear": 4, "pct": 82}, fund={"rec": "buy", "target": r["price"] * 1.2}, reddit=None, earnings_days=None, score=-3)
     scan.verdict(r, ("Byczy", 0.5))
-    assert r["conf"] == "sprzeczne" and r["lv"] <= 2 and r["compl"] == 100
+    assert r["conf"] == "sprzeczne" and r["lv"] <= 2 and r["compl"] == 87
     r2 = scan.row("Y", mk(2, 40), {"index": "S&P 500"}, 0.05); r2.update(reddit=None, earnings_days=None); scan.verdict(r2, ("Mieszany", 0.0))
-    assert r2["compl"] == 55  # tylko technika + rynek
+    assert r2["compl"] == 48  # tylko technika + rynek (55 z 115 punktów wag)
 
 
 def test_signal_eval_conservative():

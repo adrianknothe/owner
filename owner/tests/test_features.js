@@ -109,4 +109,22 @@ CM=['AAA','BBB'];FD={};drawCmp().then(()=>{console.log('FEATURES OK')}).catch(e=
 (async()=>{const now=Date.now()/1e3;PP.todo=[{ts:now,k:'buy',s:'ABC',x:'ABC.US',m:'m',qty:5,lo:99,hi:100,lim:100.5,sl:95,t1:106,t2:112,usd:500,live:true,px:99.8},{ts:now-5,k:'move',s:'DEF',x:'DEF.US',m:'m',qty:3,sl:50.2,t2:70},{ts:now-9,k:'sell',s:'GHI',x:'GHI.US',m:'m',qty:4,px:12.3,why:'cel 1',left:4}];PP.positions=[{sym:'DEF',shares:3,shares0:6,entry:50.2,mark:60,stop:50.2,t1:60,t2:70,hold:4,half:true,setup:'Trend'}];PP.pending=[];
  const tx=simCopy(PP);assert(tx.includes('KUP ABC.US | 5 szt. | LIMIT ≤ 100,50')&&tx.includes('TP1 106,00 (2 szt.)')&&tx.includes('TP2 112,00 (3 szt.)')&&tx.includes('ZMIEŃ SL DEF.US')&&tx.includes('SPRZEDAJ GHI.US | 4 szt. | cel 1')&&tx.includes('TRZYMAJ DEF.US'));
  drawSim();const h=$('#simb').innerHTML;assert(h.includes('Zlecenia do wykonania w XTB')&&h.includes('LIMIT ≤ 100,50')&&h.includes('Układ zleceń w XTB')&&h.includes('TERAZ'));console.log('FEATURES10 OK')})().catch(e=>{console.error('FAIL10',e);process.exit(1)});
+// analiza portfela: ryzyko, korelacje, niezależność decyzji od ceny zakupu
+(async()=>{const rnd=(s=>()=>(s=(s*16807)%2147483647)/2147483647-.5)(7),N=260,t=[...Array(N)].map((_,i)=>20000+i),mk=r=>{const c=[100];r.slice(1).forEach(v=>c.push(c[c.length-1]*(1+v)));return{t,c}};
+ const m=t.map(()=>rnd()*.02),e=t.map(()=>rnd()*.02),S={SPY:mk(m),BB:mk(m.map(v=>2*v)),CC:mk(e),NEWCO:{t:t.slice(100),c:t.slice(100).map(()=>5)}};
+ const A=alignR(S,'SPY',250);assert(A.days.length==250&&!A.r.NEWCO);
+ const R=riskCalc([{k:'BB',s:'BB',v:500},{k:'CC',s:'CC',v:500},{k:'NEWCO',s:'NEWCO',v:100}],A,null);
+ near(Object.values(R.rc).reduce((a,b)=>a+b,0),100,1e-6);assert(R.rc.BB>R.rc.CC*2&&R.skip[0]=='NEWCO'&&R.T==1000);near(stress(R,'SPY',-.1),-.1*(500*2+500*R.beta_('SPY')[1].b),1e-6);near(R.beta_('SPY')[0].b,2,1e-6);
+ const one=riskCalc([{k:'x',s:'BB',v:1},{k:'y',s:'BB',v:1}],A,null);near(one.bets,1,1e-6);assert(R.bets>1.3&&R.mdd<0&&R.var21>R.var1);
+ const fxr_=A.days.map(()=>.01),F=riskCalc([{k:'BB',s:'BB',v:1},{k:'CC',s:'CC',v:1}],A,fxr_);assert(F.vol>R.vol*.95&&F.var1<R.var1);
+ const x={symbol:'W',name:'N',price:100,cur:'USD',lv:1,vscore:0,conf:'średnia',compl:80,flags:[],reasons:[],atr_pct:2,etf:false,above200:false,above50:false,mom_pct:20,rs:-10,sma50:110,sma200:120,news_n:3,news_sent:-2,rsi:50,plan:null,sector:'IT',mkt:'US',lt:{s:45,l:'x',a:'Trzymaj',cov:80,p:{},why:[],fl:[],up:-5}};
+ D={results:[x],indices:[],news:{},market_news:[],fx:{}};PRK=null;FD={};PF={v:2,acct:'PLN',snap:{asOf:1,file:'x',open:{}},closed:{},cash:{}};const hh=l=>({y:'W',x,m:{},V:{total:l,va:1000},type:'Akcje',w:5});
+ assert.strictEqual(advise(hh(-45)).act,advise(hh(30)).act);   // ta sama spółka = ta sama decyzja, niezależnie od ceny zakupu
+ assert(triggers(hh(0)).some(s=>s.includes('SMA200')&&s.includes('+20')));
+ FD={W:{x:{r90:8,sur:[['a',1,.9],['b',1,.9],['c',1,1.1],['d',2,1]],gu:3,gd:1}}};const th=thesis(hh(0));near(th.B.ex,.75,1e-9);assert(th.B.tr==0&&th.q>0&&th.q<.25&&th.T.some(z=>z[1].includes('3 z 4')));
+ // cztery złe sygnały trendu przy zdrowych fundamentach i oczekiwaniach nie dają „zamknij”
+ const y={...x,lv:2,news_sent:1,lt:{...x.lt,s:80,up:30}};D.results=[y];const ay=advise({...hh(-30),x:y,m:{revg:10,fcf:5}});assert(ay.th.q>=.5&&ay.cls!='a-sell');
+ FD={};const C={H:[{...hh(-45),A:advise(hh(-45))}]};C.H[0].cur='USD';drawPlan(C);assert($('#pfplan').innerHTML.includes('Do zamknięcia')&&$('#pfplan').innerHTML.includes('Zwolniony kapitał'));console.log('FEATURES11 OK')})().catch(e=>{console.error('FAIL11',e);process.exit(1)});
+// skuteczność: progi oceny liczone na zapisanych sygnałach
+{const e=evid({Trend:{n10:900,a10:-1.8,x10:0,ev:900,t1:250,stop:560},Wybicie:{n10:100,a10:-2.5,x10:.1,ev:100,t1:30,stop:60},Odbicie:{n:0,n10:0}});near(e.a,-1.87,1e-9);near(e.t1,28,1e-9);assert(e.n==1000&&e.k=='brak'&&evid({T:{n10:50,a10:3,x10:2,ev:50,t1:30,stop:10}}).k=='malo'&&evid({T:{n10:200,a10:3,x10:2,ev:200,t1:120,stop:60}}).k=='plus'&&evid({})===null);SG={stats:{Trend:{n10:900,a10:-1.8,x10:0,ev:900,t1:250,stop:560}}};assert(evidHtml().includes('nie mają dotąd przewagi')&&evidHtml().includes('−1,8%'));console.log('FEATURES12 OK')}
 `);
