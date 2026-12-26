@@ -24,7 +24,7 @@ async function drawCmp(){const B=$('#cmpb');$('#cchips').innerHTML=CM.map(s=>`<b
  if(miss.length)warn.push(`Brak w skanerze: ${miss.map(esc).join(', ')} – bez wskaźników momentum i sygnału.`);if(nofd.length)warn.push(`Brak danych finansowych: ${nofd.map(esc).join(', ')} (uzupełniane stopniowo, ~70 symboli na skan).`);
  if(curs.length>1)warn.push(`Różne waluty (${curs.join(', ')}): wartości bezwzględne (FCF, aktywa) nie są porównywalne wprost.`);
  if(C.some(c=>c.etf)&&C.some(c=>!c.etf))warn.push('Porównujesz akcje z ETF-ami – wskaźniki fundamentalne dotyczą tylko spółek.');
- const stocks=C.filter(c=>!c.etf),etfs=C.filter(c=>c.etf),col=['#1f9d66','#3f7fbf','#d99a2b','#8a6fd1','#cf5a86'];
+ const stocks=C.filter(c=>!c.etf),etfs=C.filter(c=>c.etf),col=['#1f9d66','#3f7fbf','#c07f1e','#8a6fd1','#cf5a86'];
  const A=cmpAlign(C.map(c=>c.h),CR),st=A.series.map(s=>s&&A.dates.length>=20?cmpStats(s):null),noh=C.filter(c=>!c.h).map(c=>c.s);
  if(noh.length)warn.push(`Brak historii cen: ${noh.map(esc).join(', ')} – pominięte na wykresie i w statystykach.`);
  if(A.dates.length&&A.dates.length<20)warn.push(`Tylko ${A.dates.length} wspólnych sesji (różne giełdy lub święta) – statystyki z wykresu wyłączone.`);
