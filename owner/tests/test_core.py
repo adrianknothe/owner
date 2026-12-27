@@ -244,5 +244,16 @@ def test_conviction_needs_independent_sources():
     assert scan.conviction({**good, "etf": True}, e, ok) is None and scan.conviction({**good, "lt": None}, e, ok) is None
 
 
+def test_candidates_and_partial_data_merge():
+    F = {"A": {"lts": 80}, "B": {"lts": 70}, "C": {"lts": 40}, "D": {"lts": 90}}
+    P = [{"symbol": s, "lv": lv, "above50": True, "above200": a, "plan": pl, "vscore": v} for s, lv, a, pl, v in (("A", 2, True, None, .5), ("B", 3, True, {"q": 1}, .7), ("C", 4, True, {"q": 1}, 2), ("D", 3, False, {"q": 1}, 1))]
+    assert scan.candidates(P, F) == ["B", "A"] and scan.candidates([], F) == []
+    e = {"x": {"ts": 1.0, "ed": "2027-02-01", "r90": 3.0}}
+    scan.merge_x(e, {"ts": 9.0, "sur": []}); assert e["x"]["ed"] == "2027-02-01" and e["x"]["ts"] == 1.0   # niepełna odpowiedź nie kasuje danych
+    scan.merge_x(e, {"ts": 9.0, "ed": "2027-05-01"}); assert e["x"]["ed"] == "2027-05-01" and e["x"]["r90"] == 3.0 and e["x"]["ts"] == 9.0
+    assert scan.days_to(None) is None and scan.days_to("x") is None
+
+
 if __name__ == "__main__":
+    test_candidates_and_partial_data_merge(); print("ok candidates")
     test_conviction_needs_independent_sources(); print("ok conviction")
