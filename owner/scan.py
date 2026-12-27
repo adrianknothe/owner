@@ -306,6 +306,31 @@ def fin(sym):
     return sym, {"ts": time.time(), "m": m or {}, **statements(sym)}
 
 
+def yf_alive():
+    """Po pobraniu świec całego rynku Yahoo przestaje podawać dane analityków i daty wyników (401) do końca skanu.
+    Jedno zapytanie kontrolne oszczędza setki nieudanych; dane kandydatów pobieramy i tak na początku skanu."""
+    try:
+        return bool(yf.Ticker("MSFT").calendar.get("Earnings Date"))
+    except Exception:
+        return False
+
+
+def merge_x(e, o):
+    """Dokłada nowe pola do poprzednich. Znacznik czasu odświeża tylko komplet, żeby niepełna odpowiedź nie zablokowała kolejnej próby."""
+    x = {**(e.get("x") or {}), **{k: v for k, v in o.items() if k != "ts"}}
+    if "ed" in o or "gu" in o or "r90" in o:
+        x["ts"] = o["ts"]
+    if len(x) > 0:
+        e["x"] = x
+    return e
+
+
+def candidates(prev, fund_, k=90):
+    """Kandydaci do kupna z poprzedniego skanu: trend w górę i mocne wyniki finansowe; najpierw z aktywnym sygnałem."""
+    ok = [r for r in prev if not r.get("etf") and (r.get("lv") or 0) >= 2 and r.get("above50") and r.get("above200") and ((fund_.get(r["symbol"]) or {}).get("lts") or 0) >= 65]
+    return [r["symbol"] for r in sorted(ok, key=lambda r: (-((r.get("lv") or 0) >= 3 and bool(r.get("plan"))), -(r.get("vscore") or 0)))[:k]]
+
+
 def deep(sym):
     """Oczekiwania rynku dla pozycji portfela i najlepszych kandydatów: rewizje prognoz EPS, niespodzianki wyników,
     zmiany rekomendacji z 90 dni, transakcje insiderów, data wyników. Każde pole osobno – brak jednego nie psuje reszty."""
@@ -551,6 +576,13 @@ def archive(S, rows):
     return S[-3000:]
 
 
+def days_to(d):
+    try:
+        return (time.mktime(time.strptime(str(d)[:10], "%Y-%m-%d")) - time.time()) / 86400
+    except ValueError:
+        return None
+
+
 def conviction(r, e, mood):
     """Ostry filtr kupna: niezależne źródła muszą się zgadzać. Brak danych = warunek niespełniony, nigdy domyślne „tak”.
     Zwraca None dla ETF-ów i spółek daleko od progu, inaczej {ok, p, n, miss, yes}."""
@@ -559,11 +591,8 @@ def conviction(r, e, mood):
         return None
     x = (e or {}).get("x") or {}
     ed = r.get("earnings_days")
-    if ed is None and x.get("ed"):
-        try:
-            ed = (time.mktime(time.strptime(str(x["ed"])[:10], "%Y-%m-%d")) - time.time()) / 86400
-        except ValueError:
-            pass
+    if ed is None:
+        ed = days_to(x.get("ed"))
     C = [("trend w górę (cena nad średnią z 50 i 200 sesji)", bool(r.get("above50") and r.get("above200"))),
          ("moment wejścia potwierdzony technicznie", bool(r["lv"] >= 3 and r.get("plan"))),
          (f"mocne wyniki finansowe ({lt['s']}/100)", lt["s"] >= 65),
@@ -576,7 +605,11 @@ def conviction(r, e, mood):
     hard = [C[i][1] for i in (0, 1, 2, 7, 8)]      # bez tych pięciu nie ma kupna
     soft = sum(C[i][1] for i in (3, 4, 5, 6))      # z czterech źródeł zewnętrznych co najmniej trzy
     neg = (x.get("r90") or 0) < -2 or (r.get("news_sent") or 0) < 0 or bool(r.get("dqs"))
-    return {"ok": all(hard) and soft >= 3 and not neg, "p": sum(c[1] for c in C), "n": len(C), "yes": [c[0] for c in C if c[1]], "miss": [c[0] for c in C if not c[1]]}
+    unk = {3: x.get("r90") is None, 4: x.get("gu") is None, 5: lt.get("up") is None, 6: not r.get("news_n"), 7: ed is None}
+    NM = {0: "trend w górę", 1: "moment wejścia", 2: "mocne wyniki finansowe", 3: "rosnące prognozy zysku", 4: "podwyżki rekomendacji", 5: "potencjał ponad 10% według analityków", 6: "przewaga dobrych newsów", 7: "bezpieczny odstęp od raportu wyników", 8: "sprzyjający rynek"}
+    UN = {3: "dane o prognozach zysku", 4: "dane o rekomendacjach", 5: "cena docelowa", 6: "świeże newsy", 7: "data raportu wyników"}
+    miss = [UN[i] if unk.get(i) else NM[i] for i, c in enumerate(C) if not c[1]]
+    return {"ok": all(hard) and soft >= 3 and not neg, "p": sum(c[1] for c in C), "n": len(C), "yes": [c[0] for c in C if c[1]], "miss": miss}
 
 
 def summarize(g):
@@ -771,14 +804,33 @@ def main():
     except Exception as e:
         print("wstępne dane:", e)
 
+    try:
+        PREV = prev_json("results.json").get("results") or []
+    except Exception as e:
+        PREV = []
+        print("poprzedni skan:", type(e).__name__)
+    qp = []
+    CAND0 = [s for s in candidates(PREV, FUND) if s in uni]
+    try:   # konsensus analityków dla spółek z aktywnym planem i kandydatów (na początku skanu, póki Yahoo odpowiada)
+        qp = [r["symbol"] for r in sorted((r for r in PREV if r.get("plan") and not r.get("etf")), key=lambda r: -(r["plan"].get("quality") or 0))[:80]]
+        nf_ = [s for s in dict.fromkeys(CAND0 + qp) if s in uni and time.time() - max((FUND.get(s) or {}).get("mts", 0), (FUND.get(s) or {}).get("ts", 0)) > 20 * 3600][:90]
+        with ThreadPoolExecutor(8) as ex:
+            got_ = 0
+            for s, m in ex.map(fund, nf_):
+                if m:
+                    FUND.setdefault(s, {}).update(m=m, mts=time.time())
+                    got_ += 1
+        print(f"Kandydaci z poprzedniego skanu: {len(CAND0)}; konsensus {got_}/{len(nf_)}, {elapsed():.1f} min")
+    except Exception as e:
+        print("konsensus:", type(e).__name__, e)
+
     try:   # oczekiwania (rewizje EPS, niespodzianki, zmiany rekomendacji): własne symbole i najwyżej ocenione spółki, odświeżanie co 20 h
         top = sorted((s for s in FUND if (FUND[s].get("lts") or 0) >= 65), key=lambda s: -FUND[s]["lts"])[:60]
-        dq = [s for s in dict.fromkeys([s for s in uni if uni[s].get("extra") and not uni[s].get("etf")] + top) if s in uni and time.time() - (FUND.get(s, {}).get("x") or {}).get("ts", 0) > 20 * 3600][:60]
+        dq = [s for s in dict.fromkeys([s for s in uni if uni[s].get("extra") and not uni[s].get("etf")] + CAND0 + qp[:40] + top) if s in uni and time.time() - (FUND.get(s, {}).get("x") or {}).get("ts", 0) > 20 * 3600][:120]
         with ThreadPoolExecutor(8) as ex:
             for s, o in ex.map(deep, dq):
-                if len(o) > 1:
-                    FUND.setdefault(s, {})["x"] = o
-        print(f"Oczekiwania analityków: {sum(1 for s in dq if len((FUND.get(s) or {}).get('x') or {}) > 1)}/{len(dq)}; przykład {dq[:1]}: {(FUND.get(dq[0]) or {}).get('x') if dq else None}")
+                merge_x(FUND.setdefault(s, {}), o)
+        print(f"Oczekiwania analityków: {sum(1 for s in dq if time.time() - ((FUND.get(s) or {}).get('x') or {}).get('ts', 0) < 3600)}/{len(dq)} kompletnych; {elapsed():.1f} min; przykład {dq[:1]}: {(FUND.get(dq[0]) or {}).get('x') if dq else None}")
     except Exception as e:
         print("oczekiwania:", e)
 
@@ -880,12 +932,15 @@ def main():
     movers = sorted(rows, key=lambda r: -abs(r["change_pct"] or 0))[:20]
     focus = list(dict.fromkeys([r["symbol"] for r in cand] + [r["symbol"] for r in movers]))
     news, market_news, st_trend, news_src = {}, [], [], {}
+    alive = False
     if elapsed() < 15:
+        alive = yf_alive()
+        print("Yahoo po skanie rynku:", "odpowiada" if alive else "nie podaje danych analityków, używam pobranych na początku")
         with ThreadPoolExecutor(8) as ex:
             news = dict(ex.map(fetch_news, focus))
-            fu = dict(ex.map(fund, focus[:90]))
+            fu = dict(ex.map(fund, focus[:90])) if alive else {}
             ea_syms = list(dict.fromkeys([r["symbol"] for r in cand[:60]] + [r["symbol"] for r in sorted((x for x in rows if x["plan"]), key=lambda x: -x["plan"]["quality"])[:100]]))
-            ea = dict(ex.map(earnings_days, ea_syms))
+            ea = dict(ex.map(earnings_days, ea_syms)) if alive else {}
             sto = dict(ex.map(stocktwits, focus[:50]))
         for r in rows:
             s = r["symbol"]
@@ -901,7 +956,9 @@ def main():
             if r["fund"] and r["fund"].get("sector") and not r["sector"]:
                 r["sector"] = r["fund"]["sector"]
             e = ea.get(s)
-            r["earnings_days"] = e if e is not None and 0 <= e <= 10 else None
+            if e is None:
+                e = days_to(((FUND.get(s) or {}).get("x") or {}).get("ed"))
+            r["earnings_days"] = int(e) if e is not None and 0 <= e <= 10 else None
         market_news, news_src = market_feed()
         st_trend = [{"s": x["symbol"], "t": x.get("title", "")} for x in jget("https://api.stocktwits.com/api/2/trending/symbols.json").get("symbols", [])[:12]]
     # luki: spółki poza paczką bieżącego skanu korzystają z zapisanych wcześniej newsów i danych finansowych
@@ -917,6 +974,30 @@ def main():
                 r["fund"] = {k: m_.get(k) for k in ("rec", "target", "analysts", "pe", "fpe", "mcap", "short", "beta", "sector", "industry", "dr", "payout", "exdiv")}
     for r in rows:
         verdict(r, moods.get(r['mkt'], mood))
+
+    # etap 3: komplet danych dla kandydatów do kupna (prognozy zysku, zmiany rekomendacji, data wyników, newsy) – bez nich ostry filtr nic nie przepuści
+    try:
+        pre_ok = lambda r: not r["etf"] and r["lv"] >= 2 and r["above50"] and r["above200"] and ((long_term(r, FUND.get(r["symbol"])) or {}).get("s") or 0) >= 65
+        pick = sorted((r for r in rows if pre_ok(r)), key=lambda r: (-(r["lv"] >= 3 and bool(r["plan"])), -r["vscore"]))[:90]
+        nx = [r["symbol"] for r in pick if time.time() - (FUND[r["symbol"]].get("x") or {}).get("ts", 0) > 20 * 3600][:70]
+        nn_ = [r["symbol"] for r in pick if "news_n" not in r][:60]
+        if elapsed() < 16:
+            with ThreadPoolExecutor(8) as ex:
+                for s, o in ex.map(deep, nx if alive else []):
+                    merge_x(FUND[s], o)
+                for s, items in ex.map(fetch_news, nn_):
+                    NEWS[s] = {"ts": time.time(), "items": items}
+        for r in pick:
+            s = r["symbol"]
+            if "news_n" not in r and s in NEWS:
+                r["news_n"], r["news_sent"] = news_stats(NEWS[s]["items"])
+            ed = days_to((FUND[s].get("x") or {}).get("ed"))
+            if r.get("earnings_days") is None and ed is not None and 0 <= ed <= 10:
+                r["earnings_days"] = int(ed)
+            verdict(r, moods.get(r["mkt"], mood))
+        print(f"Kandydaci: {len(pick)}, z kompletem prognoz i dat: {sum(1 for r in pick if (FUND[r['symbol']].get('x') or {}).get('ed'))}; dociągnięte newsy {len(nn_)}, {elapsed():.1f} min")
+    except Exception as e:
+        print("kandydaci:", type(e).__name__, e)
 
     nt = {"configured": bool(os.getenv("TELEGRAM_BOT_TOKEN")), "rules": 0, "msgs": 0, "sent": None}
     try:
