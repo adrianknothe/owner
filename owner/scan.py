@@ -11,6 +11,7 @@ from pathlib import Path
 import requests
 import yfinance as yf
 
+import alerty
 import paper
 
 from app.analysis import confirmations, extra, indicators, mc_long, mc_scenarios, plan, sentiment, signal
@@ -129,7 +130,7 @@ def row(sym, df, meta, spy3m, uf=1.0):
     ok, av, items = confirmations(df, rel)
     seed = zlib.crc32(sym.encode()) & 0xFFFFFFFF
     return {"mkt": meta.get("mkt", "US"), "cur": cu, "symbol": sym, "name": meta.get("name", ""), "index": meta["index"], "n100": meta.get("n100", False), "etf": meta.get("etf", False), "extra": meta.get("extra", False), "exch": meta.get("exch", ""),
-            "sector": meta.get("sector", ""), "price": n(r.Close), "change_pct": n((r.Close / p.Close - 1) * 100),
+            "sector": meta.get("sector", ""), "bar": str(getattr(r, "name", ""))[:10], "price": n(r.Close), "change_pct": n((r.Close / p.Close - 1) * 100),
             "week_pct": n((r.Close / df.Close.iloc[-6] - 1) * 100), "month_pct": n((r.Close / df.Close.iloc[-22] - 1) * 100),
             "rsi": n(r.RSI, 1), "adx": n(r.ADX, 1), "vol_ratio": n(r.VOL_RATIO), "avg_vol": int(df.Volume.tail(20).mean()),
             "dvol": n((df.Close * df.Volume).tail(20).mean() / 1e6 * uf, 1), "atr_pct": n(r.ATR / r.Close * 100),
@@ -374,7 +375,11 @@ def deep(sym):
         o["ins"] = n(float(v) * 100, 2)
 
     def cal():
-        ed = t.calendar.get("Earnings Date")
+        c = t.calendar
+        for k, name in (("xd", "Ex-Dividend Date"), ("pd", "Dividend Date")):
+            if c.get(name):
+                o[k] = str(c[name])[:10]
+        ed = c.get("Earnings Date")
         o["ed"] = str(ed[0] if isinstance(ed, (list, tuple)) else ed)[:10]
     for f in (trend, revs, surprises, grades, insiders, cal):
         part(f)
@@ -576,6 +581,24 @@ def archive(S, rows):
     return S[-3000:]
 
 
+GIELDY = {"US": "NYSE", "PL": "XWAR", "DE": "XETR", "UK": "LSE"}
+
+
+def dni_bez_sesji(start=None, days=200):
+    """Dni robocze bez sesji i sesje skrócone na giełdach, na których można mieć pozycje (dla kalendarza i terminów zleceń)."""
+    import pandas as pd
+    import pandas_market_calendars as mcal
+    start = pd.Timestamp(start or date.today())
+    end, off, half = start + pd.Timedelta(days=days), {}, {}
+    for m, name in GIELDY.items():
+        c = mcal.get_calendar(name)
+        sch = c.schedule(start_date=start, end_date=end)
+        ses = {d.strftime("%Y-%m-%d") for d in sch.index}
+        off[m] = [d.strftime("%Y-%m-%d") for d in pd.bdate_range(start, end) if d.strftime("%Y-%m-%d") not in ses]
+        half[m] = {d.strftime("%Y-%m-%d"): int(r.market_close.timestamp()) for d, r in c.early_closes(sch).iterrows()}
+    return {"ts": time.time(), "do": end.strftime("%Y-%m-%d"), "off": off, "half": half}
+
+
 def days_to(d):
     try:
         return (time.mktime(time.strptime(str(d)[:10], "%Y-%m-%d")) - time.time()) / 86400
@@ -682,16 +705,6 @@ def eval_rules(rules, by_sym, state, now=None):
             if key not in st["fired"]:
                 msgs.append(f"{r[1]}: wyniki kwartalne za {x['earnings_days']} dni"); st["fired"][key] = now
     return msgs, st
-
-
-def send_telegram(msgs):
-    tok, chat = os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
-    if not (tok and chat):
-        return None
-    try:
-        return requests.post(f"https://api.telegram.org/bot{tok}/sendMessage", json={"chat_id": chat, "text": "Owner:\n" + "\n".join(msgs)}, timeout=20).status_code == 200
-    except Exception:
-        return False
 
 
 def long_term(r, e):
@@ -999,21 +1012,10 @@ def main():
     except Exception as e:
         print("kandydaci:", type(e).__name__, e)
 
-    nt = {"configured": bool(os.getenv("TELEGRAM_BOT_TOKEN")), "rules": 0, "msgs": 0, "sent": None}
     try:
-        rules = parse_rules(os.getenv("NOTIFY_RULES", ""))
-        try:
-            st0 = prev_json("notified.json")
-        except Exception:
-            st0 = {}
-        msgs, st1 = eval_rules(rules, {r["symbol"]: r for r in rows}, st0)
-        sent = send_telegram(msgs) if msgs else None
-        if msgs and not sent:
-            st1 = st0  # nie oznaczaj jako wysłane – spróbujemy przy następnym skanie
-        save("notified.json", st1)
-        nt.update(rules=len(rules), msgs=len(msgs), sent=sent)
+        save("kalendarz.json", dni_bez_sesji())
     except Exception as e:
-        print("notify:", e)
+        print("kalendarz:", type(e).__name__, e)
 
     # dane finansowe (sprawozdania, wskaźniki, ETF) – uzupełniane stopniowo, ~70 symboli na skan, odświeżane co 7 dni
     try:
@@ -1042,6 +1044,36 @@ def main():
     keep = {r["symbol"] for r in rows}
     save("fundamentals.json", {"ts": time.time(), "d": {k: v for k, v in FUND.items() if k in keep}})   # ponownie: z oceną długoterminową
     save("skip.json", {k: round(v) for k, v in SKIP.items() if k in uni})
+
+    # powiadomienia na końcu, gdy gotowe są oceny „mocnych okazji”
+    KL = alerty.klucz()
+    nt = {"configured": bool(KL or os.getenv("TELEGRAM_BOT_TOKEN")), "key": bool(KL), "state": False, "rules": 0, "msgs": 0, "sent": None}
+    if os.getenv("OWNER_KLUCZ", "").strip() and not KL:
+        print("OWNER_KLUCZ jest uszkodzony, skopiuj kod z aplikacji jeszcze raz")
+    try:
+        for i in range(3):   # bez pamięci poprzednich alertów te same wyszłyby drugi raz
+            try:
+                st0 = prev_json("notified.json")
+                break
+            except Exception:
+                if i == 2:
+                    raise
+                time.sleep(3)
+        rules = parse_rules(os.getenv("NOTIFY_RULES", ""))
+        msgs, st1 = eval_rules(rules, {r["symbol"]: r for r in rows}, st0)
+        if KL:
+            S = alerty.prywatny_stan(KL)
+            nt["state"] = S is not None
+            mk = json.loads(Path("docs/makro.json").read_text(encoding="utf-8"))["e"] if Path("docs/makro.json").exists() else []
+            m2, st1 = alerty.alerty(S or {}, rows, FUND, st1, KL[2].hex(), makro=mk)
+            msgs += m2
+        sent = alerty.wyslij(msgs, KL) if msgs else None
+        if msgs and not sent:
+            st1 = st0  # nie oznaczaj jako wysłane – spróbujemy przy następnym skanie
+        save("notified.json", st1)
+        nt.update(rules=len(rules), msgs=len(msgs), sent=sent)
+    except Exception as e:
+        print("powiadomienia:", type(e).__name__)   # bez treści: może zawierać token albo symbole z portfela
 
     # poprzedni wynik -> oznacz nowe rekomendacje kupna
     try:

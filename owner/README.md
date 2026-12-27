@@ -115,3 +115,13 @@ Zakładka „Portfel XTB”: dla akcji ze stratą ≥10% panel „Sprawdzian tez
 ## Aplikacja na ekranie telefonu (v11)
 
 W telefonie: „Więcej” → „Dodaj do ekranu telefonu”. Aplikacja dostaje własną ikonę i otwiera się bez paska przeglądarki (`docs/manifest.webmanifest`, `docs/icons/`). Dane nadal pochodzą z internetu, więc bez sieci się nie otworzy. Na iPhonie aplikacja z ekranu ma osobną pamięć niż Safari, dlatego portfel przenosi się kopią JSON. Kopia obejmuje portfel, obserwowane, notatki i alerty, ale nie klucz Finnhub.
+
+## Kalendarz, wspólny portfel i alerty (v12)
+
+- **Kalendarz** (`docs/js/20-kalendarz.js`): wyniki i dywidendy własnych i obserwowanych spółek (Yahoo), dane z USA (`docs/makro.json`, daty z Fed, BLS i BEA; co roku trzeba dopisać kolejne) oraz dni bez sesji i sesje skrócone (`kalendarz.json`, liczone w skanie). Eksport do pliku `.ics`. Przy kupnie na mniej niż 7 dni przed wynikami pojawia się ostrzeżenie.
+- **Wspólny portfel** (`docs/js/21-telegram.js`): portfel, obserwowane, alerty i notatki leżą zaszyfrowane (AES-256-GCM) w przypiętej wiadomości własnego bota Telegram. Klucz mają tylko połączone urządzenia i sekret GitHuba. Gdy portfel zmieni się na dwóch urządzeniach, aplikacja pyta, którą wersję zostawić. Klucz Finnhub nie jest przenoszony.
+- **Alerty** (`alerty.py`): po każdym skanie skaner odczytuje portfel i wysyła wiadomości o dużym ruchu, przecięciu średniej z 200 sesji, spadku oceny, bliskich wynikach, alertach cenowych, nowych mocnych okazjach i danych z USA. Każdy alert przychodzi raz.
+
+Uruchomienie: w aplikacji „Więcej” → „Alerty i wspólny portfel”, potem kod z aplikacji zapisz jako sekret `OWNER_KLUCZ` (Settings → Secrets and variables → Actions). Kod daje pełny dostęp do bota i portfela. Jeśli wycieknie, w BotFather użyj `/revoke` i połącz urządzenia od nowa.
+
+Publiczny plik `notified.json` zawiera tylko skróty z tajną solą, a symbole z portfela nie trafiają do logów.

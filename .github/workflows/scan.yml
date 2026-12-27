@@ -31,6 +31,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           NOTIFY_RULES: ${{ secrets.NOTIFY_RULES }}
+          OWNER_KLUCZ: ${{ secrets.OWNER_KLUCZ }}
       - if: steps.cal.outputs.run == 'true'
         uses: actions/upload-pages-artifact@v4
         with: { path: owner/docs }

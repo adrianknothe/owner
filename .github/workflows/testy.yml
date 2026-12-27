@@ -13,5 +13,5 @@ jobs:
       - uses: actions/setup-python@v6
         with: { python-version: "3.12", cache: pip, cache-dependency-path: owner/requirements.txt }
       - run: pip install -r requirements.txt
-      - run: for f in test_core test_paper test_backtest test_calendar test_ekran; do python tests/$f.py; done
-      - run: npm i --no-save xlsx && for f in test_features test_portfolio; do node tests/$f.js; done
+      - run: for f in test_core test_paper test_backtest test_calendar test_ekran test_alerty; do python tests/$f.py; done
+      - run: npm i --no-save xlsx && for f in test_features test_portfolio test_kalendarz test_telegram; do node tests/$f.js; done
