@@ -1,0 +1,11 @@
+name: Próba (tymczasowa)
+on: { push: { branches: [test-skan] } }
+permissions: { contents: read }
+jobs:
+  proba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          for m in getMe getChat editMessageText; do echo "== $m"; curl -s -i -H "Origin: https://adrianknothe.github.io" -X POST -d "chat_id=1" "https://api.telegram.org/bot123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/$m" | tr -d '\r' | grep -i -E "^HTTP|access-control|^\{"; done
+          pip install -q cryptography && python -c "from cryptography.hazmat.primitives.ciphers.aead import AESGCM; print('aes ok')"
