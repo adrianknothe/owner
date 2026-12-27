@@ -2,4 +2,5 @@
 # np. europejskie ETF-y: VWCE.DE, CNDX.L, IUSQ.DE, spółki z GPW: CDR.WA, PKO.WA
 # Dodatkowe symbole (gwarantują skan także spółek spoza indeksów S&P/NASDAQ-100)
 A, GOOGL, ALAB, LEU, CHKP, ETSY, MRVL, NBIS, NTSK, NVDA, TSM, TEM, VRT
+OCDO.L
 SPY, QQQ, XLK, ROBO, MTUM, CIBR, AIQ, SPLV, VLUE, VT, GLD

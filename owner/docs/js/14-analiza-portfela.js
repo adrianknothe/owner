@@ -30,7 +30,8 @@ let ANK='';async function drawAnaliza(C){const B=$('#pfan');if(!B)return;const G
  if(us.length<2){B.innerHTML='';return}const syms=[...new Set([...us.map(l=>l.s),'SPY','QQQ','SMH','USDPLN=X'])],S={};await Promise.all(syms.map(async s=>S[s]=await hist1(s)));if($('#pfan')!==B)return;
  const A=alignR(S,'SPY');if(!A||A.days.length<120){B.innerHTML='<div class="box" style="margin-top:14px"><h2>Ryzyko portfela</h2><span class="mute">Za krótka historia cen, aby policzyć ryzyko.</span></div>';return}
  const fx=PF.acct=='PLN'?A.r['USDPLN=X']||null:null,R=riskCalc(us,A,fx);if(!R){B.innerHTML='';return}
- const key=JSON.stringify(Object.entries(R.rc).map(([k,v])=>[k,Math.round(v)]));if(key!=ANK){ANK=key;PRK=R;C.H.forEach(h=>h.A=advise(h));drawPlan(C);bindPf(C);drawMe()}
+ RSRC={A,fx};
+ const key=JSON.stringify(Object.entries(R.rc).map(([k,v])=>[k,Math.round(v)]));if(key!=ANK){ANK=key;PRK=R;C.H.forEach(h=>h.A=advise(h));drawPlan(C);bindPf(C);drawMe()}drawReb(C);
  const ac=esc(PF.acct||''),amt=p=>nf(p/100*R.T,0)+' '+ac,g=(l,v,s)=>`<div><small>${l}</small><b>${v}</b><small>${s||''}</small></div>`,rc=R.X.slice().sort((a,b)=>b.rc-a.rc),mx=Math.max(...rc.map(x=>Math.max(x.rc,x.w*100)));
  const st=[['S&P 500: −10%',stress(R,'SPY',-.1)],['Nasdaq-100: −20%',stress(R,'QQQ',-.2)],['Półprzewodniki: −30%',stress(R,'SMH',-.3)],...(PF.acct=='PLN'?[['Dolar do złotego: −10%',-.1*R.T]]:[])].filter(s=>s[1]!=null);
  const top=rc[0],msg=[`Portfel waha się ${R.vol/R.bvol>1.15?`<b>${nf(R.vol/R.bvol,1)}× mocniej</b> niż S&P 500`:R.vol/R.bvol<.9?'słabiej niż S&P 500':'podobnie jak S&P 500'}${fx?' (oba w PLN)':''}.`,`Najwięcej ryzyka wnosi <b>${esc(top.k)}</b>: ${nf(top.rc,0)}% wahań przy ${nf(top.w*100,0)}% wartości.`,`${R.X.length} pozycji zachowuje się jak ok. <b>${nf(R.bets,1)}</b> niezależnych – ${R.bets<3?'dywersyfikacja jest w dużej mierze pozorna':'to umiarkowana dywersyfikacja'}.`];
