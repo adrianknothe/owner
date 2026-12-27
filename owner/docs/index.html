@@ -1,15 +1,19 @@
 <!doctype html>
 <html lang="pl"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Owner</title>
 <meta name="theme-color" content="#0b2a1f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/ikona-32.png">
+<link rel="apple-touch-icon" href="icons/ikona-apple-180.png">
+<meta name="apple-mobile-web-app-title" content="Owner">
 <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<link rel="stylesheet" href="style.css?v=l4"></head><body>
+<link rel="stylesheet" href="style.css?v=l5"></head><body>
 <div class="app"><aside id="side"><div class="logo"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect x="3" y="13" width="4.6" height="8" rx="1.3" fill="currentColor" opacity=".5"/><rect x="9.7" y="8" width="4.6" height="13" rx="1.3" fill="currentColor" opacity=".75"/><rect x="16.4" y="3" width="4.6" height="18" rx="1.3" fill="currentColor"/></svg>Owner</div>
 <nav id="nav" aria-label="Główna nawigacja"><button data-t="ov" class="pri on"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg></span>Dziś</button><button data-t="pf" class="pri"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="17" height="12.5" rx="2.5"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3.5 12.5h17"/></svg></span>Portfel</button><button data-t="watch"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.5L4 9.7 9.600 9z"/></svg></span>Obserwowane</button><button data-t="chg"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.500-5.800L4 8.500M4 4v4.500h4.500M12 8v4.500l3 1.800"/></svg></span>Zmiany<b id="chgn" style="display:none"></b></button><div class="ng">Okazje</div><button data-t="rec" class="pri"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 13.500h6L10 21l8-10.500h-6z"/></svg></span>Krótki termin</button><button data-t="lt" class="pri"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18l5.500-6 4 3.500L20 7M15 7h5v5"/></svg></span>Długi termin</button><button data-t="scan"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h9"/></svg></span>Skaner akcji</button><button data-t="etf"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4"/></svg></span>ETF</button><button data-t="cmp"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg></span>Porównaj</button><div class="ng">Sprawdzian</div><button data-t="sig"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.500"/></svg></span>Skuteczność</button><button data-t="sim"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6M10 4v5.500L5 18a1.500 1.500 0 0 0 1.300 2h11.400a1.500 1.500 0 0 0 1.300-2l-5-8.500V4M7.500 15h9"/></svg></span>Symulator</button><button class="more" id="more" aria-expanded="false"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.500" cy="12" r="1.300"/><circle cx="12" cy="12" r="1.300"/><circle cx="18.500" cy="12" r="1.300"/></svg></span>Więcej</button></nav>
-<div class="sf"><button id="theme">Jasny lub ciemny motyw</button><button id="dens">Gęstość tabel</button><p>Dane z Yahoo opóźnione ok. 15 min. To nie jest porada inwestycyjna.</p></div></aside>
+<div class="sf"><button id="addhome" style="display:none">Dodaj do ekranu telefonu</button><button id="theme">Jasny lub ciemny motyw</button><button id="dens">Gęstość tabel</button><p>Dane z Yahoo opóźnione ok. 15 min. To nie jest porada inwestycyjna.</p></div></aside>
 <div class="body"><div class="top"><div class="sw"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4 4"/></svg><input id="gs" placeholder="Szukaj spółki lub ETF" aria-label="Szukaj spółki lub ETF" autocomplete="off"><span class="kbd">Ctrl K</span><div id="gsr"></div></div><div id="tick"></div><span class="chip" id="meta">Ładowanie…</span><button class="btn lvc" id="lvc">Włącz kursy na żywo</button><button class="ib" id="bell" aria-label="Zmiany od ostatniej wizyty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.700 21a2 2 0 0 1-3.400 0"/></svg><b id="bn" style="display:none"></b></button></div>
 <main>
 <div class="tab on" id="ov"><h1 class="pg">Dziś</h1><p class="sub" id="ovlead">Ładowanie danych z ostatniego skanu…</p>
@@ -75,22 +79,23 @@
 
 
 <dialog id="lvd" aria-label="Kursy na żywo"></dialog><div id="toast" aria-live="polite"></div>
-<script src="js/00-core.js?v=l4"></script>
-<script src="js/01-wyszukiwarka.js?v=l4"></script>
-<script src="js/02-okno-spolki.js?v=l4"></script>
-<script src="js/03-portfel-xtb.js?v=l4"></script>
-<script src="js/04-porownywarka.js?v=l4"></script>
-<script src="js/05-skutecznosc-sygnalow.js?v=l4"></script>
-<script src="js/06-panel-boczny-i-status.js?v=l4"></script>
-<script src="js/07-notatki-tryb-inwestora-ryzyko-portfela.js?v=l4"></script>
-<script src="js/08-zmiany-od-ostatniej-wizyty-i-alerty.js?v=l4"></script>
-<script src="js/09-start.js?v=l4"></script>
-<script src="js/10-dlugoterminowe.js?v=l4"></script>
-<script src="js/11-wykres.js?v=l4"></script>
-<script src="js/12-przeglad.js?v=l4"></script>
-<script src="js/13-symulator.js?v=l4"></script>
-<script src="js/14-analiza-portfela.js?v=l4"></script>
-<script src="js/16-grafika.js?v=l4"></script>
-<script src="js/17-na-zywo.js?v=l4"></script>
-<script src="js/18-przebudowa.js?v=l4"></script>
-<script src="js/15-powloka.js?v=l4"></script></body></html>
+<script src="js/00-core.js?v=l5"></script>
+<script src="js/01-wyszukiwarka.js?v=l5"></script>
+<script src="js/02-okno-spolki.js?v=l5"></script>
+<script src="js/03-portfel-xtb.js?v=l5"></script>
+<script src="js/04-porownywarka.js?v=l5"></script>
+<script src="js/05-skutecznosc-sygnalow.js?v=l5"></script>
+<script src="js/06-panel-boczny-i-status.js?v=l5"></script>
+<script src="js/07-notatki-tryb-inwestora-ryzyko-portfela.js?v=l5"></script>
+<script src="js/08-zmiany-od-ostatniej-wizyty-i-alerty.js?v=l5"></script>
+<script src="js/09-start.js?v=l5"></script>
+<script src="js/10-dlugoterminowe.js?v=l5"></script>
+<script src="js/11-wykres.js?v=l5"></script>
+<script src="js/12-przeglad.js?v=l5"></script>
+<script src="js/13-symulator.js?v=l5"></script>
+<script src="js/14-analiza-portfela.js?v=l5"></script>
+<script src="js/16-grafika.js?v=l5"></script>
+<script src="js/17-na-zywo.js?v=l5"></script>
+<script src="js/18-przebudowa.js?v=l5"></script>
+<script src="js/19-ekran.js?v=l5"></script>
+<script src="js/15-powloka.js?v=l5"></script></body></html>

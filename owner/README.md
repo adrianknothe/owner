@@ -111,3 +111,7 @@ Zakładka „Portfel XTB”: dla akcji ze stratą ≥10% panel „Sprawdzian tez
 - Zakładka **Portfel → Przebudowa** (`18-przebudowa.js`): trzy warianty (tylko najsłabsze, limit 12%, limit 8%), lista zleceń z kwotami i liczbą akcji, ryzyko przed i po, koszt przewalutowania i zrealizowana strata.
 - Teza poniżej 25/100 oznacza zamknięcie, 25–49 sprzedaż połowy. Resztki poniżej 150 PLN są zamykane. Brak danych oznacza brak zmian.
 - Uwolnione pieniądze trafiają do mocnych okazji (najwyżej dwie po 5%) i dwóch szerokich ETF-ów z portfela, które najmniej powielają obecne ryzyko, albo zostają w gotówce.
+
+## Aplikacja na ekranie telefonu (v11)
+
+W telefonie: „Więcej” → „Dodaj do ekranu telefonu”. Aplikacja dostaje własną ikonę i otwiera się bez paska przeglądarki (`docs/manifest.webmanifest`, `docs/icons/`). Dane nadal pochodzą z internetu, więc bez sieci się nie otworzy. Na iPhonie aplikacja z ekranu ma osobną pamięć niż Safari, dlatego portfel przenosi się kopią JSON. Kopia obejmuje portfel, obserwowane, notatki i alerty, ale nie klucz Finnhub.

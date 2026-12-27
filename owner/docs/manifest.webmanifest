@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "Owner – skaner rynku i portfel",
+  "short_name": "Owner",
+  "description": "Skaner akcji i ETF, portfel XTB, okazje i wiadomości.",
+  "lang": "pl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b2a1f",
+  "theme_color": "#0b2a1f",
+  "icons": [
+    { "src": "icons/ikona-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/ikona-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/ikona-maska-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
