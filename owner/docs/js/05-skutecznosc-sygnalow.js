@@ -1,5 +1,5 @@
 /* ---------- skuteczność sygnałów ---------- */
-let SG=null;async function loadSig(){try{SG=await(await fetch('signals.json?'+Date.now())).json()}catch(e){SG=null}drawSig();drawEvid();loadBt()}
+let SG=null;async function loadSig(){try{SG=await(await fetch('signals.json?'+Date.now())).json()}catch(e){SG=null}drawSig();drawEvid();drawStrong();loadBt()}
 function drawSig(){const B=$('#sigb');if(!SG){B.innerHTML='<div class="box mute">Archiwum jeszcze nie istnieje – pojawi się po pierwszym skanie z tą wersją.</div>';return}
  const st=SG.stats||{},fd=t=>t?new Date(t*1e3).toLocaleDateString('pl-PL'):'–',pv=v=>v==null?'–':`<span class="${v>=0?'up':'down'}">${v>0?'+':''}${nf(v,2)}%</span>`,tot=Object.values(st).reduce((s,o)=>s+(o.n||0),0);
  const rows=['Wybicie','Trend','Odbicie'].map(k=>{const o=st[k]||{};return`<tr><td><b>${k}</b></td><td>${o.n||0}</td><td>${fd(o.from)} – ${fd(o.to)}</td>${[5,10,20].map(d=>{const n=o['n'+d]||0;return`<td>${n}${n>0&&n<30?' <span class="warn" title="Za mało obserwacji (<30) – wynik niewiarygodny">⚠</span>':''}</td><td>${o['w'+d]!=null?o['w'+d]+'%':'–'}</td><td>${pv(o['a'+d])}</td><td>${pv(o['x'+d])}</td>`}).join('')}<td>${o.ev?`${o.t1} / ${o.stop} / ${o.amb}`:'–'}</td><td>${o.mfe!=null?pv(o.mfe)+' / '+pv(o.mae):'–'}</td></tr>`}).join('');

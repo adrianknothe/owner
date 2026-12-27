@@ -410,7 +410,7 @@ def verdict(r, mood):
     if a is not None:
         up = (f["target"] / r["price"] - 1) * 100 if f.get("target") else None
         a += 0.5 if up is not None and up > 15 else -0.5 if up is not None and up < -5 else 0
-        c["analyst"] = [cl(a), 0.15, f"konsensus: {f['rec']}" + (f", cena docelowa {f['target']} $ ({up:+.0f}%)" if up is not None else "")]
+        c["analyst"] = [cl(a), 0.15, f"konsensus: {f['rec']}" + (f", cena docelowa {f['target']:.2f} ({up:+.0f}%)" if up is not None else "")]
     if r.get("mom_pct") is not None:
         c["momentum"] = [cl((r["mom_pct"] - 50) / 25), 0.10, f"momentum 12-1 m-cy: {r['mom_pct']}. percentyl rynku ({r['mom']:+.0f}%)"]
     if r.get("sec_rs") is not None:
@@ -531,6 +531,9 @@ def archive(S, rows):
                       "vs": r["vscore"], "cf": r["conf"], "cp": r.get("compl"), "comps": {k: v[0] for k, v in (r.get("comps") or {}).items()},
                       "e": p["entry"], "s": p["stop"], "t1": p["t1"], "t2": p["t2"],
                       "pt": (r.get("mc") or {}).get("sc", {}).get("neutral", {}).get("pt"), "mq": [(r.get("mc") or {}).get("sc", {}).get("neutral", {}).get("q", [None] * 5)[i] for i in (0, 4)]})
+        if (r.get("strong") or {}).get("ok") and p and p.get("state") == "teraz" and (r["symbol"], "Mocny") not in recent:   # osobny pomiar ostrego filtra
+            S.append({"sym": r["symbol"], "ts": int(time.time()), "bd": r["bar"][0], "bar": r["bar"][1:], "setup": "Mocny", "px": r["price"], "lv": r["lv"], "vs": r["vscore"], "cf": r["conf"], "cp": r.get("compl"),
+                      "e": p["entry"], "s": p["stop"], "t1": p["t1"], "t2": p["t2"], "k": r["strong"]["p"]})
     todo = [x for x in S if "r20" not in x and x["ts"] < time.time() - 86400]
     syms = sorted({x["sym"] for x in todo} | {"SPY"})
     bars = {}
@@ -546,6 +549,34 @@ def archive(S, rows):
         if df is not None:
             eval_one(x, df[df.index.strftime("%Y-%m-%d") > x["bd"]].head(20), bars.get("SPY"))
     return S[-3000:]
+
+
+def conviction(r, e, mood):
+    """Ostry filtr kupna: niezależne źródła muszą się zgadzać. Brak danych = warunek niespełniony, nigdy domyślne „tak”.
+    Zwraca None dla ETF-ów i spółek daleko od progu, inaczej {ok, p, n, miss, yes}."""
+    lt = r.get("lt")
+    if r.get("etf") or not lt or (r["lv"] < 3 and lt["s"] < 65):
+        return None
+    x = (e or {}).get("x") or {}
+    ed = r.get("earnings_days")
+    if ed is None and x.get("ed"):
+        try:
+            ed = (time.mktime(time.strptime(str(x["ed"])[:10], "%Y-%m-%d")) - time.time()) / 86400
+        except ValueError:
+            pass
+    C = [("trend w górę (cena nad średnią z 50 i 200 sesji)", bool(r.get("above50") and r.get("above200"))),
+         ("moment wejścia potwierdzony technicznie", bool(r["lv"] >= 3 and r.get("plan"))),
+         (f"mocne wyniki finansowe ({lt['s']}/100)", lt["s"] >= 65),
+         ("prognozy zysku w górę", (x.get("r90") or 0) > 0),
+         ("więcej podwyżek niż obniżek rekomendacji", x.get("gu") is not None and x.get("gd") is not None and x["gu"] >= x["gd"] and x["gu"] > 0),
+         ("analitycy widzą ponad 10% potencjału", (lt.get("up") or 0) >= 10 and (lt.get("an") or 0) >= 5),
+         ("przewaga dobrych newsów", bool(r.get("news_n")) and (r.get("news_sent") or 0) > 0),
+         ("brak raportu wyników w ciągu 5 dni", ed is not None and (ed > 5 or ed < -1)),
+         ("rynek nie jest w trendzie spadkowym", mood[1] >= 0)]
+    hard = [C[i][1] for i in (0, 1, 2, 7, 8)]      # bez tych pięciu nie ma kupna
+    soft = sum(C[i][1] for i in (3, 4, 5, 6))      # z czterech źródeł zewnętrznych co najmniej trzy
+    neg = (x.get("r90") or 0) < -2 or (r.get("news_sent") or 0) < 0 or bool(r.get("dqs"))
+    return {"ok": all(hard) and soft >= 3 and not neg, "p": sum(c[1] for c in C), "n": len(C), "yes": [c[0] for c in C if c[1]], "miss": [c[0] for c in C if not c[1]]}
 
 
 def summarize(g):
@@ -926,6 +957,7 @@ def main():
         r["lt"] = None if r["etf"] else long_term(r, FUND.get(r["symbol"]))
         if r["lt"] and r["symbol"] in FUND:
             FUND[r["symbol"]]["lts"] = r["lt"]["s"]
+        r["strong"] = conviction(r, FUND.get(r["symbol"]), moods.get(r["mkt"], mood))
     keep = {r["symbol"] for r in rows}
     save("fundamentals.json", {"ts": time.time(), "d": {k: v for k, v in FUND.items() if k in keep}})   # ponownie: z oceną długoterminową
     save("skip.json", {k: round(v) for k, v in SKIP.items() if k in uni})
@@ -993,7 +1025,7 @@ def main():
     for r in rows:
         r.pop("bar", None)
     sstats = sig_stats(signals)
-    save("signals.json", {"updated": time.time(), "cost_pct": COST * 100, "signals": signals, "stats": sstats})
+    save("signals.json", {"updated": time.time(), "cost_pct": COST * 100, "signals": signals, "stats": sstats, "strong": summarize([x for x in signals if x["setup"] == "Mocny"])})
     print("Skuteczność sygnałów:", json.dumps(clean(sstats), ensure_ascii=False))
     if ps_diag:
         print("Symulator:", json.dumps(clean({"equity": S.get("equity"), "stats": S.get("stats"), "live_stats": S.get("live_stats"), **ps_diag}), ensure_ascii=False))
@@ -1011,6 +1043,11 @@ def main():
                     "news": len(news), "fund": len(FUND), "fund_try": fstat["try"], "fund_ok": fstat["ok"], "news_cached": len(NEWS), "reddit": len(reddit), "stocktwits": ST_FAIL[0] < 3 and bool(st_trend), "fng": bool(fng), "notify": nt, "paper": ps_diag, "fx": len(fx) > 1, "minutes": round(elapsed(), 1), "cov": cov, "news_src": news_src},
            "results": rows}
     save("results.json", out)
+    brief = lambda r: {"symbol": r["symbol"], "name": r["name"], "sector": r.get("sector"), "cur": r.get("cur"), "price": r["price"], "change_pct": r["change_pct"], "yes": r["strong"]["yes"], "miss": r["strong"]["miss"],
+                       "plan": {k: r["plan"].get(k) for k in ("state", "setup", "entry", "zlo", "zhi", "pull", "stop", "t1", "t2")} if r["plan"] else None}
+    st = sorted((r for r in rows if r.get("strong")), key=lambda r: (-r["strong"]["ok"], -r["strong"]["p"], -r["vscore"]))
+    save("top.json", {"updated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "market": market, "strong": [brief(r) for r in st if r["strong"]["ok"]][:15], "near": [brief(r) for r in st if not r["strong"]["ok"]][:12]})
+    print("Mocne okazje:", len([r for r in st if r["strong"]["ok"]]), "z", len(st), "|", ", ".join(f"{r['symbol']} {r['strong']['p']}/{r['strong']['n']}" for r in st[:12]))
     for r in rows:   # dane publiczne własnych symboli – szybka kontrola poprawności w logu
         if r["extra"]:
             print("[symbol]", json.dumps(clean({**{k: r.get(k) for k in ("symbol", "etf", "price", "change_pct", "month_pct", "lv", "vscore", "conf", "compl", "above50", "above200", "sma50", "sma200", "mom_pct", "rs", "rsi", "atr_pct", "hi52_pct", "news_n", "news_sent", "sector", "dq")}, "mcq": (r.get("mcl") or {}).get("q"),
