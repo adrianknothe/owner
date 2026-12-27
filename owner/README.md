@@ -106,3 +106,8 @@ Zakładka „Portfel XTB”: dla akcji ze stratą ≥10% panel „Sprawdzian tez
 - **Dokupienie posiadanej spółki** wymaga tego samego filtra.
 - **Częstsze skany:** harmonogram GitHuba bywa opóźniony, więc w czasie sesji każdy skan zamawia następny po ok. 30 min (zadanie `dalej` w `scan.yml`).
 - `docs/top.json`: krótka publiczna lista mocnych okazji i spółek najbliżej progu, bez żadnych danych z portfela.
+
+## Przebudowa portfela (v10)
+- Zakładka **Portfel → Przebudowa** (`18-przebudowa.js`): trzy warianty (tylko najsłabsze, limit 12%, limit 8%), lista zleceń z kwotami i liczbą akcji, ryzyko przed i po, koszt przewalutowania i zrealizowana strata.
+- Teza poniżej 25/100 oznacza zamknięcie, 25–49 sprzedaż połowy. Resztki poniżej 150 PLN są zamykane. Brak danych oznacza brak zmian.
+- Uwolnione pieniądze trafiają do mocnych okazji (najwyżej dwie po 5%) i dwóch szerokich ETF-ów z portfela, które najmniej powielają obecne ryzyko, albo zostają w gotówce.

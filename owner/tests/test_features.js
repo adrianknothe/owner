@@ -136,3 +136,13 @@ eval(js+`
  const y={...x,symbol:'BBB',price:120};D.results.push(y);liveSet('BBB',90,n-90000,100);assert.strictEqual(y.price,120);
  const w={price:101,plan:{state:'czekaj',pull:97,zlo:99,zhi:102,alt:{stop:93,t1:104}}};assert.strictEqual(entryState(w)[0],'czekaj');w.price=97.1;assert.strictEqual(entryState(w)[0],'kup');
  assert(sentOf('Company cuts guidance after probe')<=-2&&sentOf('Company raises dividend')>0&&sentOf('Nothing here')==0);assert.strictEqual(fhS('BRK-B'),'BRK.B');assert.deepStrictEqual(strongL().map(q=>q.symbol),['AAA','BBB']);assert(liveSyms().length<=50);console.log('LIVE OK')}`);
+// przebudowa: słaba teza = połowa, resztówki zamykane, limit wagi, suma kupna i gotówki = sprzedaż minus koszt
+eval(js+`
+{PF={acct:'PLN',snap:{open:{}}};D={results:[],indices:[],fx:{USD:{r:4}}};const h=(y,va,cls,q,o={})=>({y,vol:2,px:100,cur:'USD',type:'Akcje',manual:false,pvOK:true,pv:va*1.2,V:{va},x:{symbol:y,price:100},A:{cls,th:{ok:true,q}},...o}),
+ C={H:[h('BIG',3000,'a-hold',.6),h('LEU',1100,'a-red',.29),h('TINY',97,'a-red',.4),h('BAD',500,'a-sell',.1),h('NOD',300,'a-red',.3,{x:null}),{y:'E',short:'Core',plan:'P1',manual:true,proxy:'SPY',type:'ETF',x:{},V:{va:5003}}],tv:10000};
+ const g=(P,y)=>P.O.find(o=>o.y==y);let P=rebuild(C,'min','etf',0);near2(g(P,'LEU').amt,550);near2(g(P,'LEU').sh,1);assert(g(P,'TINY').full&&g(P,'BAD').full);assert(!g(P,'BIG')&&!g(P,'NOD')&&P.skip.includes('NOD'));near2(P.freed,1147);near2(P.B.reduce((s,b)=>s+b.amt,0),1147*.995);assert.strictEqual(P.cash,0);assert.strictEqual(P.B[0].s,'SPY');near2(P.loss,-1147*.2);
+ P=rebuild(C,'mid','cash',100);near2(g(P,'BIG').amt,1800);assert.strictEqual(P.B.length,0);near2(P.cash,(1147+1800)*.995+100);const w=topW(C,P);near2(w.top,1200/(10000-2947+P.cash)*100);
+ P=rebuild(C,'def','etf',0);near2(g(P,'BIG').amt,2200);near2(g(P,'LEU').amt,550);
+ assert.strictEqual(nextSes('US',new Date(2026,11,27,12)),'2026-12-28');assert.strictEqual(nextSes('UK',new Date(2026,11,27,12)),'2026-12-29');assert.strictEqual(nextSes('US',new Date(2027,0,1,12)),'2027-01-04');assert.strictEqual(mktOf('OCDO.L'),'UK');console.log('REB OK')}
+function near2(a,b){assert(Math.abs(a-b)<.01,a+' != '+b)}`);
+
