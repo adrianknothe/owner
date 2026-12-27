@@ -306,6 +306,31 @@ def fin(sym):
     return sym, {"ts": time.time(), "m": m or {}, **statements(sym)}
 
 
+def yf_fresh(tries=3):
+    """Po kilku minutach pobierania świec Yahoo odrzuca sesję (401 Invalid Crumb) i wszystkie dane analityków oraz daty wyników przepadają.
+    Zakładamy więc nową sesję i sprawdzamy ją jednym zapytaniem, zanim ruszą wątki."""
+    for k in range(tries):
+        try:
+            from yfinance.data import YfData, new_session
+            d = YfData()
+            if k:
+                d._set_session(new_session())
+            d._session.cookies.clear()
+            d._crumb = d._cookie = None
+            d._cookie_strategy = "basic" if k != 1 else "csrf"
+        except Exception as e:
+            print("sesja Yahoo:", type(e).__name__, e)
+        try:
+            if yf.Ticker(("MSFT", "AAPL", "KO")[k % 3]).info.get("quoteType"):
+                print(f"Sesja Yahoo odnowiona (próba {k + 1})")
+                return True
+        except Exception:
+            pass
+        time.sleep(3 * (k + 1))
+    print("Sesja Yahoo: nie udało się odnowić, zostają dane z poprzednich skanów")
+    return False
+
+
 def deep(sym):
     """Oczekiwania rynku dla pozycji portfela i najlepszych kandydatów: rewizje prognoz EPS, niespodzianki wyników,
     zmiany rekomendacji z 90 dni, transakcje insiderów, data wyników. Każde pole osobno – brak jednego nie psuje reszty."""
@@ -551,6 +576,13 @@ def archive(S, rows):
     return S[-3000:]
 
 
+def days_to(d):
+    try:
+        return (time.mktime(time.strptime(str(d)[:10], "%Y-%m-%d")) - time.time()) / 86400
+    except ValueError:
+        return None
+
+
 def conviction(r, e, mood):
     """Ostry filtr kupna: niezależne źródła muszą się zgadzać. Brak danych = warunek niespełniony, nigdy domyślne „tak”.
     Zwraca None dla ETF-ów i spółek daleko od progu, inaczej {ok, p, n, miss, yes}."""
@@ -559,11 +591,8 @@ def conviction(r, e, mood):
         return None
     x = (e or {}).get("x") or {}
     ed = r.get("earnings_days")
-    if ed is None and x.get("ed"):
-        try:
-            ed = (time.mktime(time.strptime(str(x["ed"])[:10], "%Y-%m-%d")) - time.time()) / 86400
-        except ValueError:
-            pass
+    if ed is None:
+        ed = days_to(x.get("ed"))
     C = [("trend w górę (cena nad średnią z 50 i 200 sesji)", bool(r.get("above50") and r.get("above200"))),
          ("moment wejścia potwierdzony technicznie", bool(r["lv"] >= 3 and r.get("plan"))),
          (f"mocne wyniki finansowe ({lt['s']}/100)", lt["s"] >= 65),
@@ -576,7 +605,11 @@ def conviction(r, e, mood):
     hard = [C[i][1] for i in (0, 1, 2, 7, 8)]      # bez tych pięciu nie ma kupna
     soft = sum(C[i][1] for i in (3, 4, 5, 6))      # z czterech źródeł zewnętrznych co najmniej trzy
     neg = (x.get("r90") or 0) < -2 or (r.get("news_sent") or 0) < 0 or bool(r.get("dqs"))
-    return {"ok": all(hard) and soft >= 3 and not neg, "p": sum(c[1] for c in C), "n": len(C), "yes": [c[0] for c in C if c[1]], "miss": [c[0] for c in C if not c[1]]}
+    unk = {3: x.get("r90") is None, 4: x.get("gu") is None, 5: lt.get("up") is None, 6: not r.get("news_n"), 7: ed is None}
+    NM = {0: "trend w górę", 1: "moment wejścia", 2: "mocne wyniki finansowe", 3: "rosnące prognozy zysku", 4: "podwyżki rekomendacji", 5: "potencjał ponad 10% według analityków", 6: "przewaga dobrych newsów", 7: "bezpieczny odstęp od raportu wyników", 8: "sprzyjający rynek"}
+    UN = {3: "dane o prognozach zysku", 4: "dane o rekomendacjach", 5: "cena docelowa", 6: "świeże newsy", 7: "data raportu wyników"}
+    miss = [UN[i] if unk.get(i) else NM[i] for i, c in enumerate(C) if not c[1]]
+    return {"ok": all(hard) and soft >= 3 and not neg, "p": sum(c[1] for c in C), "n": len(C), "yes": [c[0] for c in C if c[1]], "miss": miss}
 
 
 def summarize(g):
@@ -881,6 +914,7 @@ def main():
     focus = list(dict.fromkeys([r["symbol"] for r in cand] + [r["symbol"] for r in movers]))
     news, market_news, st_trend, news_src = {}, [], [], {}
     if elapsed() < 15:
+        yf_fresh()
         with ThreadPoolExecutor(8) as ex:
             news = dict(ex.map(fetch_news, focus))
             fu = dict(ex.map(fund, focus[:90]))
@@ -917,6 +951,31 @@ def main():
                 r["fund"] = {k: m_.get(k) for k in ("rec", "target", "analysts", "pe", "fpe", "mcap", "short", "beta", "sector", "industry", "dr", "payout", "exdiv")}
     for r in rows:
         verdict(r, moods.get(r['mkt'], mood))
+
+    # etap 3: komplet danych dla kandydatów do kupna (prognozy zysku, zmiany rekomendacji, data wyników, newsy) – bez nich ostry filtr nic nie przepuści
+    try:
+        pre_ok = lambda r: not r["etf"] and r["lv"] >= 2 and r["above50"] and r["above200"] and ((long_term(r, FUND.get(r["symbol"])) or {}).get("s") or 0) >= 65
+        pick = sorted((r for r in rows if pre_ok(r)), key=lambda r: (-(r["lv"] >= 3 and bool(r["plan"])), -r["vscore"]))[:90]
+        nx = [r["symbol"] for r in pick if time.time() - (FUND[r["symbol"]].get("x") or {}).get("ts", 0) > 20 * 3600][:70]
+        nn_ = [r["symbol"] for r in pick if "news_n" not in r][:60]
+        if elapsed() < 16:
+            with ThreadPoolExecutor(8) as ex:
+                for s, o in ex.map(deep, nx):
+                    if len(o) > 1:
+                        FUND[s]["x"] = o
+                for s, items in ex.map(fetch_news, nn_):
+                    NEWS[s] = {"ts": time.time(), "items": items}
+        for r in pick:
+            s = r["symbol"]
+            if "news_n" not in r and s in NEWS:
+                r["news_n"], r["news_sent"] = news_stats(NEWS[s]["items"])
+            ed = days_to((FUND[s].get("x") or {}).get("ed"))
+            if r.get("earnings_days") is None and ed is not None and 0 <= ed <= 10:
+                r["earnings_days"] = int(ed)
+            verdict(r, moods.get(r["mkt"], mood))
+        print(f"Kandydaci: {len(pick)}; oczekiwania uzupełnione {sum(1 for s in nx if len(FUND[s].get('x') or {}) > 1)}/{len(nx)}, newsy {len(nn_)}, {elapsed():.1f} min")
+    except Exception as e:
+        print("kandydaci:", type(e).__name__, e)
 
     nt = {"configured": bool(os.getenv("TELEGRAM_BOT_TOKEN")), "rules": 0, "msgs": 0, "sent": None}
     try:
