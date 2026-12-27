@@ -20,7 +20,8 @@ function action(x){const p=x.plan;if(x.lv>=3&&p){if(p.state=='czekaj'&&p.alt)ret
  return`Wejście teraz w strefie <b>${n2(p.zlo)}–${n2(p.zhi)}</b>. Stop <b>${n2(p.stop)}</b> (${nf(p.dn,1)}%), cel 1 <b>${n2(p.t1)}</b> (+${nf(p.up1,1)}%), cel 2 <b>${n2(p.t2)}</b> (+${nf(p.up2,1)}%). Horyzont ${p.horizon}.`}
  if(x.lv>=3)return`Kierunek korzystny, ale bez potwierdzonego momentu wejścia. Poczekaj na cofnięcie w okolice średniej z 20 sesji (ok. ${n2(x.sma20)}) albo na wybicie.`;
  if(x.lv==2)return'Brak przewagi. Obserwuj i nie otwieraj pozycji, dopóki sygnały się nie zgodzą.';return'Niekorzystny układ. Nie otwieraj nowych pozycji, a jeśli masz tę spółkę, rozważ redukcję albo bliższy stop.'}
-function planHtml(x){const p=x.plan;if(!p)return'<p class="mute">Brak aktywnego setupu wejścia (wybicie / trend / odbicie).</p>';
+function planHtml(x){return edWarn(x.symbol)+planHt(x)}
+function planHt(x){const p=x.plan;if(!p)return'<p class="mute">Brak aktywnego setupu wejścia (wybicie / trend / odbicie).</p>';
  const c=+$('#cap').value,rk=+$('#risk').value,mw=+$('#maxw').value,ct=+$('#cost').value||0,err=[];
  if(!(c>0))err.push('kapitał musi być > 0');if(!(rk>0&&rk<=10))err.push('ryzyko 0–10%');if(!(mw>0&&mw<=100))err.push('maks. waga 1–100%');if(!(ct>=0))err.push('koszt ≥ 0');if(!(p.entry>p.stop))err.push('stop musi być poniżej wejścia');
  const cu=x.cur?` ${x.cur}`:'';let sizing;
@@ -54,8 +55,8 @@ function drawRec(){const m=$('#rmode').value,t=$('#rtype').value,k=$('#rkind').v
  d=m=='buy'?d.sort((a,b)=>b.vscore-a.vscore||b.plan.quality-a.plan.quality):d.sort((a,b)=>a.vscore-b.vscore);
  $('#cards').innerHTML=d.slice(0,40).map(x=>{const p=x.plan,q=p&&p.state=='czekaj'&&p.alt?{...p.alt,entry:p.pull,dn:(p.alt.stop/p.pull-1)*100}:p,nw=(D.news[x.symbol]||[]).slice(0,3);return`<div class="card rc" tabindex=0 data-s="${x.symbol}"><div class="rch">${av(x.symbol)}<div class="t"><b>${x.symbol}</b> ${vb(x)}${x.new?' <span class="tag hot">nowa</span>':''}<div class="mute">${esc(x.name||'')}${x.etf?' · ETF':x.sector?' · '+esc(SECN[x.sector]||x.sector):''}</div></div><div class="p"><b>${n2(x.price)}</b><div>${pc(x.change_pct)}</div></div><button class="star ${wl.includes(x.symbol)?'on':''}" data-st="${x.symbol}" aria-label="Obserwuj">★</button></div>
  <p>${m=='buy'&&p?(p.state=='teraz'?`<b>Wejście teraz</b> w strefie ${n2(p.zlo)}–${n2(p.zhi)}. Horyzont ${p.horizon}.`:`<b>Czekaj na cofnięcie</b> do ok. ${n2(p.pull)}, cena jest za daleko od poziomu wejścia.`):action(x)}</p>
- ${m=='buy'&&q?ladder(q,x.price):''}
- <div class="rcf"><span class="mute">Zgodność źródeł ${x.conf}, dane kompletne w ${x.compl??'–'}%${x.earnings_days!=null?`, wyniki za ${x.earnings_days} dni`:''}</span>${x.flags.slice(0,1).map(f=>`<div class="warn" style="font-size:13.5px;width:100%">${esc(f)}</div>`).join('')}<details><summary>Z czego wynika ocena</summary>${cmp(x)}${x.flags.slice(1).map(f=>`<div class="warn" style="font-size:13.5px;margin-top:4px">${esc(f)}</div>`).join('')}${nw.length?`<ul class="news" style="margin-top:8px">${nl(nw)}</ul>`:''}</details></div></div>`}).join('')||'<div class="empty" style="grid-column:1/-1"><b>Nic nie spełnia tych warunków</b>Poluzuj filtry albo wróć po następnym skanie.</div>';bind('#cards .card')}
+ ${m=='buy'&&q?ladder(q,x.price):''}${m=='buy'?edWarn(x.symbol):''}
+ <div class="rcf"><span class="mute">Zgodność źródeł ${x.conf}, dane kompletne w ${x.compl??'–'}%</span>${x.flags.slice(0,1).map(f=>`<div class="warn" style="font-size:13.5px;width:100%">${esc(f)}</div>`).join('')}<details><summary>Z czego wynika ocena</summary>${cmp(x)}${x.flags.slice(1).map(f=>`<div class="warn" style="font-size:13.5px;margin-top:4px">${esc(f)}</div>`).join('')}${nw.length?`<ul class="news" style="margin-top:8px">${nl(nw)}</ul>`:''}</details></div></div>`}).join('')||'<div class="empty" style="grid-column:1/-1"><b>Nic nie spełnia tych warunków</b>Poluzuj filtry albo wróć po następnym skanie.</div>';bind('#cards .card')}
 
 
 /* krój i kolory wykresów wspólne dla całej aplikacji */
