@@ -99,3 +99,10 @@ Zakładka „Portfel XTB”: dla akcji ze stratą ≥10% panel „Sprawdzian tez
 - „Dziś” zaczyna się od portfela i decyzji. Portfel ma zakładki: Decyzje, Pozycje, Ryzyko, Struktura, Plany ETF. Szczegóły pozycji otwierają się w panelu bocznym.
 - `16-grafika.js`: mapa rynku, mapa portfela, wskaźnik nastroju, drabinka stop / wejście / cele, linia dzisiejszego składu (symulacja, nie historia konta).
 - Po zmianie plików w `docs/js` lub `docs/style.css` podnieś numer `?v=` w `docs/index.html`, żeby przeglądarki nie mieszały starych i nowych plików.
+
+## Na żywo i mocne okazje (v9)
+- **Kursy na żywo:** przycisk „Włącz kursy na żywo” na górze. Potrzebny darmowy klucz z finnhub.io. Klucz (`fk`) zostaje w localStorage tej przeglądarki, nie trafia do repozytorium ani do kopii JSON. Limit darmowego planu: 50 spółek z USA i 60 zapytań na minutę.
+- **Mocne okazje** (`conviction()` w `scan.py`): kupno tylko wtedy, gdy zgadzają się trend, moment wejścia, wyniki finansowe, rynek i co najmniej 3 z 4 źródeł zewnętrznych (prognozy zysku, rekomendacje, cena docelowa, newsy). Brak danych oznacza warunek niespełniony. Skuteczność mierzona osobno w `signals.json` (`strong`, setup „Mocny”) od 27.12.2026.
+- **Dokupienie posiadanej spółki** wymaga tego samego filtra.
+- **Częstsze skany:** harmonogram GitHuba bywa opóźniony, więc w czasie sesji każdy skan zamawia następny po ok. 30 min (zadanie `dalej` w `scan.yml`).
+- `docs/top.json`: krótka publiczna lista mocnych okazji i spółek najbliżej progu, bez żadnych danych z portfela.

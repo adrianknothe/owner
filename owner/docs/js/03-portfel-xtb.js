@@ -82,6 +82,8 @@ function advise(h){const x=h.x,m=h.m||{},A={act:'Brak danych',cls:'a-hold',why:[
   else if(q>=.5){if(cls=='a-buy'){act='Nie dokupuj do potwierdzenia trendu';cls='a-hold'}}
   else if(q>=.25){if(cls!='a-sell'){act='Rozważ redukcję o połowę i zamianę na silniejszą spółkę';cls='a-red'}}
   else{act='Rozważ zamknięcie – teza nie jest potwierdzona';cls='a-sell'}}
+ /* dokupienie tylko przy pełnym potwierdzeniu: ten sam ostry filtr co „Mocne okazje” */
+ if(cls=='a-buy'&&h.type!='ETF'&&'strong' in x&&!(x.strong&&x.strong.ok)){act='Trzymaj – nie dokupuj bez pełnego potwierdzenia';cls='a-hold';if(x.strong)A.why.push(`<b>Do dokupienia brakuje:</b> ${x.strong.miss.map(esc).join(', ')}.`)}
  A.act=act;A.cls=cls;const px=h.proxy?` (na podstawie ${esc(h.proxy)}, odpowiednika z USA)`:'';
  A.why.push(`<b>Krótki termin (5–15 sesji):</b> ${LV[L]}${px} – siła ${x.vscore>0?'+':''}${x.vscore}, zgodność źródeł ${x.conf}, kompletność ${x.compl??'–'}%.`);x.reasons.slice(0,2).forEach(r=>A.why.push(esc(r)));
  if(lt)A.why.push(`<b>Długi termin (12–36 mies.):</b> ${lt.a} – ocena ${lt.s}/100 (${lt.l}), pokrycie danych ${lt.cov}%${lt.up!=null?`, cena docelowa analityków ${lt.up>0?'+':''}${nf(lt.up,0)}% od obecnej`:''}. ${lt.why.slice(0,3).map(esc).join(' · ')}`);else if(h.type!='ETF')A.why.push('<b>Długi termin:</b> brak oceny fundamentalnej (dane finansowe uzupełniają się stopniowo).');

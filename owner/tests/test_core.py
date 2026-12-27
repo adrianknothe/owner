@@ -227,3 +227,22 @@ if __name__ == "__main__":
     test_momentum_sector_and_risk_flags(); print("ok mom")
     test_nan_never_blocks_publication(); print("ok nan")
     test_fx_falls_back_to_nbp(); print("ok fx")
+
+
+def test_conviction_needs_independent_sources():
+    import time
+    good = {"symbol": "X", "etf": False, "lv": 3, "plan": {"state": "teraz"}, "above50": True, "above200": True, "news_n": 4, "news_sent": 2.0, "earnings_days": None, "lt": {"s": 72, "up": 18.0, "an": 12}}
+    e = {"x": {"r90": 3.0, "gu": 4, "gd": 1, "ed": time.strftime("%Y-%m-%d", time.gmtime(time.time() + 40 * 86400))}}
+    ok = ("Byczy", 0.5)
+    c = scan.conviction(good, e, ok); assert c["ok"] and c["p"] == c["n"] == 9
+    bad = lambda **k: scan.conviction({**good, **k}, e, ok)["ok"]
+    assert not bad(above200=False) and not bad(news_sent=-1.0) and not bad(earnings_days=3) and not bad(plan=None) and not bad(dqs=True)
+    assert not scan.conviction(good, e, ("Niedźwiedzi", -0.5))["ok"]
+    assert not scan.conviction(good, {}, ok)["ok"]                                   # brak danych nie jest zgodą
+    assert not scan.conviction(good, {"x": {**e["x"], "r90": -4.0}}, ok)["ok"]        # cięte prognozy blokują kupno
+    assert scan.conviction({**good, "news_n": 0, "news_sent": None}, e, ok)["ok"]      # 3 z 4 źródeł zewnętrznych wystarczą
+    assert scan.conviction({**good, "etf": True}, e, ok) is None and scan.conviction({**good, "lt": None}, e, ok) is None
+
+
+if __name__ == "__main__":
+    test_conviction_needs_independent_sources(); print("ok conviction")

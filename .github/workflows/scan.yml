@@ -3,12 +3,15 @@ on:
   schedule:
     - cron: "7,37 7-21 * * 1-5"   # co 30 min, poza pełną godziną (GitHub najczęściej gubi uruchomienia o :00)
   workflow_dispatch:
+    inputs:
+      auto: { description: "Uruchomienie łańcuchowe (sprawdza, czy giełda jest otwarta)", type: boolean, default: false }
 permissions: { contents: read, pages: write, id-token: write }
 concurrency: { group: pages, cancel-in-progress: false }
 jobs:
   scan:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs: { run: "${{ steps.cal.outputs.run }}", start: "${{ steps.cal.outputs.start }}" }
     environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
     defaults:
       run:
@@ -20,7 +23,8 @@ jobs:
       - run: pip install -r requirements.txt
       - id: cal
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "run=$(python scripts/market_open.py)" >> "$GITHUB_OUTPUT"; fi
+          echo "start=$(date +%s)" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.auto }}" != "true" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "run=$(python scripts/market_open.py)" >> "$GITHUB_OUTPUT"; fi
       - if: steps.cal.outputs.run == 'true'
         run: python scan.py
         env:
@@ -33,3 +37,16 @@ jobs:
       - if: steps.cal.outputs.run == 'true'
         id: deploy
         uses: actions/deploy-pages@v4
+  # Harmonogram GitHuba bywa opóźniony o godziny, dlatego w czasie sesji każdy skan sam zamawia następny (co ok. 30 min).
+  # Łańcuch kończy się, gdy wszystkie giełdy są zamknięte. Ręczny skan nie uruchamia łańcucha.
+  dalej:
+    needs: scan
+    if: ${{ !cancelled() && needs.scan.outputs.run == 'true' && (github.event_name == 'schedule' || inputs.auto) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions: { actions: write }
+    steps:
+      - run: |
+          left=$(( ${{ needs.scan.outputs.start }} + 1800 - $(date +%s) )); [ "$left" -gt 0 ] && sleep "$left"
+          gh workflow run scan.yml --repo "$GITHUB_REPOSITORY" --ref main -f auto=true
+        env: { GH_TOKEN: "${{ github.token }}" }

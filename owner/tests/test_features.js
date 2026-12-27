@@ -128,3 +128,11 @@ CM=['AAA','BBB'];FD={};drawCmp().then(()=>{console.log('FEATURES OK')}).catch(e=
 // skuteczność: progi oceny liczone na zapisanych sygnałach
 {const e=evid({Trend:{n10:900,a10:-1.8,x10:0,ev:900,t1:250,stop:560},Wybicie:{n10:100,a10:-2.5,x10:.1,ev:100,t1:30,stop:60},Odbicie:{n:0,n10:0}});near(e.a,-1.87,1e-9);near(e.t1,28,1e-9);assert(e.n==1000&&e.k=='brak'&&evid({T:{n10:50,a10:3,x10:2,ev:50,t1:30,stop:10}}).k=='malo'&&evid({T:{n10:200,a10:3,x10:2,ev:200,t1:120,stop:60}}).k=='plus'&&evid({})===null);SG={stats:{Trend:{n10:900,a10:-1.8,x10:0,ev:900,t1:250,stop:560}}};assert(evidHtml().includes('nie mają dotąd przewagi')&&evidHtml().includes('−1,8%'));console.log('FEATURES12 OK')}
 `);
+// kursy na żywo: świeższy kurs zastępuje cenę ze skanu, starszy nie; stan wejścia liczony od kursu
+eval(js+`
+{const n=Date.now()/1e3,p={state:'teraz',zlo:98,zhi:100,entry:99,stop:95,t1:106,t2:112},x={symbol:'AAA',mkt:'US',price:99,change_pct:0,lv:3,vscore:1,plan:p,strong:{ok:true,p:9,n:9,yes:['a'],miss:[]},etf:false,atr_pct:2,flags:[],reasons:[]};D={results:[x],indices:[],updated_at:n-3600};
+ assert.strictEqual(entryState(x)[0],'kup');liveSet('AAA',104,n,100);assert.strictEqual(x.price,104);assert(Math.abs(x.change_pct-4)<1e-9);assert.strictEqual(entryState(x)[0],'czekaj');
+ liveSet('AAA',50,n-10,100);assert.strictEqual(x.price,104);liveSet('AAA',94,n+1,100);assert.strictEqual(entryState(x)[0],'nie');
+ const y={...x,symbol:'BBB',price:120};D.results.push(y);liveSet('BBB',90,n-90000,100);assert.strictEqual(y.price,120);
+ const w={price:101,plan:{state:'czekaj',pull:97,zlo:99,zhi:102,alt:{stop:93,t1:104}}};assert.strictEqual(entryState(w)[0],'czekaj');w.price=97.1;assert.strictEqual(entryState(w)[0],'kup');
+ assert(sentOf('Company cuts guidance after probe')<=-2&&sentOf('Company raises dividend')>0&&sentOf('Nothing here')==0);assert.strictEqual(fhS('BRK-B'),'BRK.B');assert.deepStrictEqual(strongL().map(q=>q.symbol),['AAA','BBB']);assert(liveSyms().length<=50);console.log('LIVE OK')}`);
