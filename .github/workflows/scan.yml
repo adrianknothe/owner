@@ -1,17 +1,20 @@
 name: Skan rynku
 on:
   schedule:
-    - cron: "7,37 7-21 * * 1-5"   # co 30 min, poza pełną godziną (GitHub najczęściej gubi uruchomienia o :00)
+    # GitHub często spóźnia harmonogram o 3-6 godzin albo go pomija. Dlatego budzimy się także w nocy:
+    # uruchomienie przed otwarciem giełd czeka na nie (zadanie „dalej”), a w czasie sesji skany zamawiają się same.
+    - cron: "7,37 * * * 1-5"
+    - cron: "7,37 20-23 * * 0"
   workflow_dispatch:
     inputs:
       auto: { description: "Uruchomienie łańcuchowe (sprawdza, czy giełda jest otwarta)", type: boolean, default: false }
 permissions: { contents: read, pages: write, id-token: write }
-concurrency: { group: pages, cancel-in-progress: false }
 jobs:
   scan:
+    concurrency: { group: pages, cancel-in-progress: false }
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    outputs: { run: "${{ steps.cal.outputs.run }}", start: "${{ steps.cal.outputs.start }}" }
+    outputs: { run: "${{ steps.cal.outputs.run }}", start: "${{ steps.cal.outputs.start }}", next: "${{ steps.cal.outputs.next }}" }
     environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
     defaults:
       run:
@@ -24,7 +27,7 @@ jobs:
       - id: cal
         run: |
           echo "start=$(date +%s)" >> "$GITHUB_OUTPUT"
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.auto }}" != "true" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "run=$(python scripts/market_open.py)" >> "$GITHUB_OUTPUT"; fi
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.auto }}" != "true" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "run=$(python scripts/market_open.py)" >> "$GITHUB_OUTPUT"; echo "next=$(python scripts/market_open.py next)" >> "$GITHUB_OUTPUT"; fi
       - if: steps.cal.outputs.run == 'true'
         run: python scan.py
         env:
@@ -42,12 +45,14 @@ jobs:
   # Łańcuch kończy się, gdy wszystkie giełdy są zamknięte. Ręczny skan nie uruchamia łańcucha.
   dalej:
     needs: scan
-    if: ${{ !cancelled() && needs.scan.outputs.run == 'true' && (github.event_name == 'schedule' || inputs.auto) }}
+    if: ${{ !cancelled() && (needs.scan.outputs.run == 'true' || needs.scan.outputs.next != '') && (github.event_name == 'schedule' || inputs.auto) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 330
+    concurrency: { group: dalej, cancel-in-progress: true }   # zawsze czeka tylko jeden następny skan
     permissions: { actions: write }
     steps:
       - run: |
-          left=$(( ${{ needs.scan.outputs.start }} + 1800 - $(date +%s) )); [ "$left" -gt 0 ] && sleep "$left"
+          if [ "${{ needs.scan.outputs.run }}" = "true" ]; then at=$(( ${{ needs.scan.outputs.start }} + 1800 )); else at=${{ needs.scan.outputs.next || 0 }}; fi
+          left=$(( at - $(date +%s) )); [ "$left" -gt 0 ] && sleep "$left"
           gh workflow run scan.yml --repo "$GITHUB_REPOSITORY" --ref main -f auto=true
         env: { GH_TOKEN: "${{ github.token }}" }
