@@ -130,7 +130,7 @@ def row(sym, df, meta, spy3m, uf=1.0):
     ok, av, items = confirmations(df, rel)
     seed = zlib.crc32(sym.encode()) & 0xFFFFFFFF
     return {"mkt": meta.get("mkt", "US"), "cur": cu, "symbol": sym, "name": meta.get("name", ""), "index": meta["index"], "n100": meta.get("n100", False), "etf": meta.get("etf", False), "extra": meta.get("extra", False), "exch": meta.get("exch", ""),
-            "sector": meta.get("sector", ""), "bar": str(getattr(r, "name", ""))[:10], "price": n(r.Close), "change_pct": n((r.Close / p.Close - 1) * 100),
+            "sector": meta.get("sector", ""), "price": n(r.Close), "change_pct": n((r.Close / p.Close - 1) * 100),
             "week_pct": n((r.Close / df.Close.iloc[-6] - 1) * 100), "month_pct": n((r.Close / df.Close.iloc[-22] - 1) * 100),
             "rsi": n(r.RSI, 1), "adx": n(r.ADX, 1), "vol_ratio": n(r.VOL_RATIO), "avg_vol": int(df.Volume.tail(20).mean()),
             "dvol": n((df.Close * df.Volume).tail(20).mean() / 1e6 * uf, 1), "atr_pct": n(r.ATR / r.Close * 100),
@@ -606,6 +606,16 @@ def days_to(d):
         return None
 
 
+MIN_CAP = 2e9   # USD, dolna granica spółki średniej: mniejsze bywają zbyt zmienne i zależne od jednego zdarzenia
+
+
+def cap_usd(m, usd):
+    """Kapitalizacja w USD. Yahoo podaje ją w walucie głównej także tam, gdzie kurs jest w pensach."""
+    c = {"GBp": "GBP", "GBX": "GBP"}.get(m.get("cur") or "USD", m.get("cur") or "USD")
+    f = 1 if c == "USD" else usd.get(c)
+    return m["mcap"] * f if m.get("mcap") and f else None
+
+
 def conviction(r, e, mood):
     """Ostry filtr kupna: niezależne źródła muszą się zgadzać. Brak danych = warunek niespełniony, nigdy domyślne „tak”.
     Zwraca None dla ETF-ów i spółek daleko od progu, inaczej {ok, p, n, miss, yes}."""
@@ -624,13 +634,14 @@ def conviction(r, e, mood):
          ("analitycy widzą ponad 10% potencjału", (lt.get("up") or 0) >= 10 and (lt.get("an") or 0) >= 5),
          ("przewaga dobrych newsów", bool(r.get("news_n")) and (r.get("news_sent") or 0) > 0),
          ("brak raportu wyników w ciągu 5 dni", ed is not None and (ed > 5 or ed < -1)),
-         ("rynek nie jest w trendzie spadkowym", mood[1] >= 0)]
-    hard = [C[i][1] for i in (0, 1, 2, 7, 8)]      # bez tych pięciu nie ma kupna
+         ("rynek nie jest w trendzie spadkowym", mood[1] >= 0),
+         ("spółka warta ponad 2 mld USD", (r.get("capu") or 0) >= MIN_CAP)]
+    hard = [C[i][1] for i in (0, 1, 2, 7, 8, 9)]   # bez tych sześciu nie ma kupna
     soft = sum(C[i][1] for i in (3, 4, 5, 6))      # z czterech źródeł zewnętrznych co najmniej trzy
     neg = (x.get("r90") or 0) < -2 or (r.get("news_sent") or 0) < 0 or bool(r.get("dqs"))
-    unk = {3: x.get("r90") is None, 4: x.get("gu") is None, 5: lt.get("up") is None, 6: not r.get("news_n"), 7: ed is None}
-    NM = {0: "trend w górę", 1: "moment wejścia", 2: "mocne wyniki finansowe", 3: "rosnące prognozy zysku", 4: "podwyżki rekomendacji", 5: "potencjał ponad 10% według analityków", 6: "przewaga dobrych newsów", 7: "bezpieczny odstęp od raportu wyników", 8: "sprzyjający rynek"}
-    UN = {3: "dane o prognozach zysku", 4: "dane o rekomendacjach", 5: "cena docelowa", 6: "świeże newsy", 7: "data raportu wyników"}
+    unk = {3: x.get("r90") is None, 4: x.get("gu") is None, 5: lt.get("up") is None, 6: not r.get("news_n"), 7: ed is None, 9: r.get("capu") is None}
+    NM = {0: "trend w górę", 1: "moment wejścia", 2: "mocne wyniki finansowe", 3: "rosnące prognozy zysku", 4: "podwyżki rekomendacji", 5: "potencjał ponad 10% według analityków", 6: "przewaga dobrych newsów", 7: "bezpieczny odstęp od raportu wyników", 8: "sprzyjający rynek", 9: "wielkość (ponad 2 mld USD)"}
+    UN = {3: "dane o prognozach zysku", 4: "dane o rekomendacjach", 5: "cena docelowa", 6: "świeże newsy", 7: "data raportu wyników", 9: "dane o wielkości spółki"}
     miss = [UN[i] if unk.get(i) else NM[i] for i, c in enumerate(C) if not c[1]]
     return {"ok": all(hard) and soft >= 3 and not neg, "p": sum(c[1] for c in C), "n": len(C), "yes": [c[0] for c in C if c[1]], "miss": miss}
 
@@ -1040,6 +1051,7 @@ def main():
         r["lt"] = None if r["etf"] else long_term(r, FUND.get(r["symbol"]))
         if r["lt"] and r["symbol"] in FUND:
             FUND[r["symbol"]]["lts"] = r["lt"]["s"]
+        r["capu"] = cap_usd({**((FUND.get(r["symbol"]) or {}).get("m") or {})}, usd)
         r["strong"] = conviction(r, FUND.get(r["symbol"]), moods.get(r["mkt"], mood))
     keep = {r["symbol"] for r in rows}
     save("fundamentals.json", {"ts": time.time(), "d": {k: v for k, v in FUND.items() if k in keep}})   # ponownie: z oceną długoterminową
@@ -1137,6 +1149,7 @@ def main():
             save("paper.json", PAPER0)
     for r in rows:
         r.pop("bar", None)
+        r.pop("capu", None)
     sstats = sig_stats(signals)
     save("signals.json", {"updated": time.time(), "cost_pct": COST * 100, "signals": signals, "stats": sstats, "strong": summarize([x for x in signals if x["setup"] == "Mocny"])})
     print("Skuteczność sygnałów:", json.dumps(clean(sstats), ensure_ascii=False))
