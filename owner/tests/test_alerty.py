@@ -18,7 +18,7 @@ assert A.odszyfruj("OWNER1:C7/IOcJZFe4BMeXb86gEIASWeEjfnvCfP6wWSJSFkLge/bK8mIXqu
 
 W = ZoneInfo("Europe/Warsaw")
 now = datetime(2027, 1, 13, 10, 0, tzinfo=W).timestamp()
-row = lambda s, **k: {"symbol": s, "name": s, "price": 100.0, "cur": "USD", "bar": "2027-01-13", "change_pct": 0.5, "atr_pct": 2.0, "above200": True, "sma200": 90.0, "lv": 2, **k}
+row = lambda s, **k: {"symbol": s, "name": s, "price": 100.0, "cur": "USD", "bar": ["2027-01-13", 1, 1, 1, 1, 1], "change_pct": 0.5, "atr_pct": 2.0, "above200": True, "sma200": 90.0, "lv": 2, **k}
 S = {"own": ["NVDA", "TSM"], "al": [{"id": 1, "sym": "AMD", "kind": "above", "price": 90}, {"id": 2, "sym": "AMD", "kind": "below", "price": 50}, {"id": 3, "sym": "AMD", "kind": "above", "price": 80, "fired": 5}]}
 fund = {"TSM": {"x": {"ed": "2027-01-14"}}, "NVDA": {"x": {"ed": "nan"}}}
 mk = [{"d": "2027-01-13", "t": "08:30", "k": "cpi"}, {"d": "2027-01-14", "t": "08:30", "k": "cpi"}]
@@ -26,7 +26,7 @@ m, st = A.alerty(S, [row("NVDA"), row("TSM"), row("AMD")], fund, {}, "sol", now,
 assert len(m) == 3 and "TSM podaje wyniki jutro" in m[0] and "AMD powyżej 90,00" in m[1] and "14:30 inflacja CPI" in m[2], m
 m, st = A.alerty(S, [row("NVDA"), row("TSM"), row("AMD")], fund, st, "sol", now + 1800, mk)
 assert m == []                                                                    # każdy alert tylko raz
-R = [row("NVDA", change_pct=-6.2, above200=False, lv=1), row("TSM", change_pct=9, bar="2027-01-12"), row("AMD"), row("INNA", change_pct=20)]
+R = [row("NVDA", change_pct=-6.2, above200=False, lv=1), row("TSM", change_pct=9, bar=["2027-01-12", 1, 1, 1, 1, 1]), row("AMD"), row("INNA", change_pct=20)]
 m, st2 = A.alerty(S, R, fund, st, "sol", now + 3600, mk)
 assert len(m) == 3 and "−6,2%" in m[0] and "poniżej średniej z 200" in m[1] and "Unikaj" in m[2], m   # stara świeca i obca spółka bez alertu
 assert A.alerty(S, R, fund, st2, "sol", now + 5400, mk)[0] == []

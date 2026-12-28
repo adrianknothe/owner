@@ -125,3 +125,5 @@ W telefonie: „Więcej” → „Dodaj do ekranu telefonu”. Aplikacja dostaje
 Uruchomienie: w aplikacji „Więcej” → „Alerty i wspólny portfel”, potem kod z aplikacji zapisz jako sekret `OWNER_KLUCZ` (Settings → Secrets and variables → Actions). Kod daje pełny dostęp do bota i portfela. Jeśli wycieknie, w BotFather użyj `/revoke` i połącz urządzenia od nowa.
 
 Publiczny plik `notified.json` zawiera tylko skróty z tajną solą, a symbole z portfela nie trafiają do logów.
+
+Filtr „Mocne okazje” od 28.12.2026 wymaga też kapitalizacji ponad 2 mld USD (`MIN_CAP` w `scan.py`). Wcześniej przepuścił małą, nierentowną spółkę biotechnologiczną.

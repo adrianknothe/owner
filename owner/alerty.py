@@ -59,7 +59,7 @@ def alerty(S, rows, fund, state, salt, now=None, makro=None):
         if not x or x.get("price") is None:
             continue
         cu, ch, atr = x.get("cur") or "USD", x.get("change_pct") or 0, x.get("atr_pct") or 2
-        if x.get("bar") == today and abs(ch) >= min(8, max(4, 2 * atr)):   # 4–8% zależnie od zmienności spółki
+        if (x.get("bar") or [""])[0] == today and abs(ch) >= min(8, max(4, 2 * atr)):   # 4–8% zależnie od zmienności spółki
             once(f"ruch:{y}:{today}:{ch > 0}", f"{'📈' if ch > 0 else '📉'} {y} {'+' if ch > 0 else ''}{pl(ch, 1)}% dziś, kurs {pl(x['price'])} {cu}. Zwykły dzienny ruch to ok. {pl(atr, 1)}%.")
         a, k = x.get("above200"), H("sma:" + y)
         if a is not None:
